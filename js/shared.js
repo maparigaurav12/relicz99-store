@@ -15,6 +15,7 @@ export function orderMessage({ product, size, quantity = 1, name = '', pincode =
     '',
     'Product: ' + product.name,
     ...(product.season ? ['Season: ' + product.season] : []),
+    ...(product.version ? ['Version: ' + product.version] : []),
     'Size: ' + size,
     'Quantity: ' + quantity,
     'Price: ' + total,
@@ -41,8 +42,9 @@ export function orderForm(p, store, prefix) {
   }).join('');
   const id = n => prefix + '-' + n;
   return '<form class="order" data-order="' + p.id + '" novalidate>' +
-    '<fieldset class="sizes" aria-describedby="' + id('size-error') + '"><legend>Select a size</legend><div class="size-row">' + sizes + '</div></fieldset>' +
+    '<fieldset class="sizes" aria-describedby="' + (p.version === 'Player Version' ? id('fit') + ' ' : '') + id('size-error') + '"><legend>Select a size</legend><div class="size-row">' + sizes + '</div></fieldset>' +
     '<button type="button" class="link size-guide-open" data-size-guide>Size guide</button>' +
+    (p.version === 'Player Version' ? '<p class="fit-note" id="' + id('fit') + '">Slimmer, athletic fit. Size up for a relaxed fit.</p>' : '') +
     '<p class="error" id="' + id('size-error') + '" data-error="size" role="alert"></p>' +
     '<div class="qty-row"><label for="' + id('qty') + '">Quantity</label><div class="qty">' +
     '<button type="button" data-step="-1" aria-label="Remove one">−</button>' +

@@ -42,10 +42,15 @@ function render() {
   const active = $('[data-active]');
   active.replaceChildren(...chips.map(([key, value, label]) => {
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'chip'; b.textContent = label + ' ×'; b.setAttribute('aria-label', 'Remove ' + label);
+    b.type = 'button'; b.className = 'chip'; b.textContent = label; b.setAttribute('aria-label', 'Remove ' + label);
     b.onclick = () => { if (key === 'q') query = ''; else $$('input[name=' + key + ']', form).find(i => i.value === value).checked = false; apply(); ($('.chip', active) || sort).focus(); };
     return b;
   }));
+  if (chips.length > 1) {
+    const all = document.createElement('button');
+    all.type = 'button'; all.className = 'link'; all.textContent = 'Clear all'; all.onclick = () => { clearAll(); sort.focus(); };
+    active.append(all);
+  }
   const filters = chips.filter(c => c[0] !== 'q').length;
   const badge = $('[data-filter-count]'); if (badge) badge.textContent = filters ? ' (' + filters + ')' : '';
   $('[data-count]').textContent = plural(shown.length);
@@ -64,6 +69,7 @@ function apply() { toURL(); render(); remember(); }
 form?.addEventListener('change', apply);
 form?.addEventListener('submit', e => e.preventDefault());
 sort.addEventListener('change', apply);
-$$('[data-clear]').forEach(b => b.addEventListener('click', () => { form && $$('input', form).forEach(i => { i.checked = false; }); query = ''; apply(); }));
+function clearAll() { form && $$('input', form).forEach(i => { i.checked = false; }); query = ''; apply(); }
+$$('[data-clear]').forEach(b => b.addEventListener('click', clearAll));
 fromURL(); render(); remember();
 addEventListener('pageshow', remember);

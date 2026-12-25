@@ -15,6 +15,7 @@ const version = f => f + '?v=' + crypto.createHash('md5').update(fs.readFileSync
 const products = readJSON('products.json').map(p => ({
   ...p,
   price: p.price ?? store.defaultPrice,
+  version: p.version ?? store.version,
   path: 'jerseys/' + p.slug + '/',
   url: site + 'jerseys/' + p.slug + '/',
   photos: (p.images || []).map(src => manifest[src]).filter(Boolean)
@@ -53,24 +54,27 @@ function card(root, p, { sizes = '(min-width:1100px) 28vw, (min-width:700px) 33v
     '" data-size="' + esc(p.soldOut ? '' : store.sizes.filter(s => !(p.soldOutSizes || []).includes(s)).join('|')) + '" data-name="' + esc(p.name) + '" data-terms="' + esc(terms(p)) + '">' +
     '<div class="card-photo">' + img(root, p, { sizes, eager }) + (second ? img(root, p, { sizes, photo: second, alt: '', extra: ' class="alt"' }) : '') +
     (p.soldOut ? '<span class="flag">Sold out</span>' : onSale(p) ? '<span class="flag">Sale</span>' : '') + '</div>' +
-    '<div class="card-text"><' + heading + '><a href="' + root + p.path + '">' + esc(p.name) + '</a></' + heading + '>' +
-    '<p class="card-meta">' + esc([p.category, store.version].join(', ')) + '</p>' +
-    '<div class="card-buy">' + priceHTML(p) + '<button type="button" class="quick" data-quick="' + p.id + '" data-href="' + root + p.path + '" aria-label="Quick order ' + esc(p.name) + '">' + (p.soldOut ? 'View' : 'Quick order') + '</button></div></div></article>';
+    '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<' + heading + '><a href="' + root + p.path + '">' + esc(p.name) + '</a></' + heading + '>' +
+    '<p class="card-meta">' + esc(p.category) + '</p><p class="card-price">' + priceHTML(p) + '</p></div>' +
+    '<button type="button" class="card-order" data-quick="' + p.id + '" data-href="' + root + p.path + '"><span>' + (p.soldOut ? 'View jersey' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></span>' + icon.arrow + '</button></article>';
 }
 
 const icon = {
+  arrow: '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>',
+  filter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h10M19 7h2M3 17h2M11 17h10"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg>',
+  sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M4.5 15.5 8 19l3.5-3.5M16 19V5M12.5 8.5 16 5l3.5 3.5"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
-  chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4Z"/><path class="fill" d="M8.7 8.2c.2-.5.4-.5.7-.5h.5c.2 0 .3.100.4.4l.7 1.6c.1.200.1.4-.1.6l-.5.6c-.2.2-.2.4 0 .600.5.9 1.2 1.6 2.1 2.100.2.100.4.100.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.500.7c.3.100.4.200.4.4 0 .3-.2 1.1-.7 1.5-.5.5-1.200.7-2 .5-1.1-.2-2.4-.9-3.6-2.1-1.3-1.2-2.1-2.6-2.3-3.7-.2-.8 0-1.500.5-2Z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4Z"/><path class="fill" d="M8.7 8.2c.2-.5.4-.5.7-.5h.5c.2 0 .3.100.4.4l.7 1.6c.1.200.1.4-.1.6l-.5.6c-.2.2-.2.4 0 .600.5.9 1.2 1.6 2.1 2.100.2.100.4.100.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.5.7c.3.100.4.200.4.4 0 .3-.2 1.1-.7 1.5-.5.5-1.200.7-2 .5-1.1-.2-2.4-.9-3.6-2.1-1.3-1.2-2.1-2.6-2.3-3.7-.2-.8 0-1.5.5-2Z"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>'
 };
 const closeBtn = label => '<button type="button" class="icon" data-close aria-label="' + label + '">' + icon.close + '</button>';
 const generalChat = waLink(store.whatsappNumber, 'Hi! I have a question about your jerseys.');
 
-function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length - 1), title, description, main, jsonld = [], image = 'assets/share.jpg', type = 'website', listing = false, noindex = false, active = '', preload = '' }) {
+function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length - 1), title, description, main, jsonld = [], image = 'assets/share.jpg', type = 'website', listing = false, noindex = false, active = '', section = '', preload = '' }) {
   const canonical = site + pagePath;
-  const nav = cls => [...categories.map(c => [c.slug + '/', c.label]), ['jerseys/', 'All jerseys']].map(([href, label]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</a>').join('');
-  return '<!DOCTYPE html>\n<html lang="en-IN" data-root="' + root + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+  const nav = cls => [...categories.map(c => [c.slug + '/', c.label]), ['jerseys/', 'All jerseys']].map(([href, label]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : section === href ? ' aria-current="true"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</a>').join('');
+  return '<!DOCTYPE html>\n<html lang="en-IN" data-root="' + root + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
     '<title>' + esc(title) + '</title>\n<meta name="description" content="' + esc(description) + '">\n' +
     (noindex ? '<meta name="robots" content="noindex">\n' : '<link rel="canonical" href="' + canonical + '">\n') +
     '<meta property="og:site_name" content="' + esc(store.brandName) + '">\n<meta property="og:type" content="' + type + '">\n<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(description) + '">\n<meta property="og:url" content="' + canonical + '">\n<meta property="og:image" content="' + site + image + '">\n<meta property="og:locale" content="en_IN">\n<meta name="twitter:card" content="summary_large_image">\n' +
@@ -86,15 +90,18 @@ function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length 
     '<a class="icon" href="' + esc(generalChat) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + icon.chat + '</a>' +
     '<button type="button" class="icon menu-open" data-open="menu" aria-label="Menu">' + icon.menu + '</button></div></header>\n' +
     '<main id="main">\n' + main + '\n</main>\n' +
-    '<footer class="foot"><div class="foot-grid"><div class="foot-brand"><a class="brand" href="' + (root || './') + '">RELICZ<span>99</span></a><p>Player-version football, cricket and Formula 1 jerseys, ordered directly on WhatsApp.</p></div>' +
+    '<footer class="foot"><div class="foot-grid"><div class="foot-brand"><a class="brand" href="' + (root || './') + '">RELICZ<span>99</span></a><p>Player Version football, cricket and Formula 1 jerseys, ordered directly on WhatsApp.</p></div>' +
     '<nav aria-label="Shop"><h2>Shop</h2>' + nav() + '</nav>' +
-    '<nav aria-label="Help"><h2>Help</h2><a href="' + root + 'help/#ordering">How to order</a><a href="' + root + 'help/#sizing">Sizes</a><a href="' + root + 'help/#delivery">Delivery and returns</a><a href="' + root + 'help/#privacy">Privacy</a><a href="' + root + 'help/#about">About</a></nav>' +
+    '<nav aria-label="Help"><h2>Help</h2><a href="' + root + 'help/#ordering">How to order</a><a href="' + root + 'help/#versions-explained">Player vs Fan Version</a><a href="' + root + 'help/#sizing">Sizes</a><a href="' + root + 'help/#delivery">Delivery and returns</a><a href="' + root + 'help/#privacy">Privacy</a><a href="' + root + 'help/#about">About</a></nav>' +
     '<div><h2>Talk to us</h2><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></div></div>' +
     '<p class="foot-end">© ' + new Date().getFullYear() + ' ' + esc(store.brandName) + '</p></footer>\n' +
-    '<dialog id="menu" class="sheet menu" aria-label="Menu"><div class="sheet-head"><span class="brand">RELICZ<span>99</span></span>' + closeBtn('Close menu') + '</div><nav aria-label="Mobile">' + nav() + '</nav><div class="menu-foot"><a href="' + root + 'help/">Help and sizes</a><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">' + esc(store.instagramHandle) + '</a></div></dialog>\n' +
+    '<dialog id="menu" class="sheet menu" aria-label="Menu"><div class="sheet-head"><span class="brand">RELICZ<span>99</span></span>' + closeBtn('Close menu') + '</div><div class="menu-body"><nav aria-label="Mobile">' + [...categories.map(c => [c.slug + '/', c.label, c.items.length]), ['jerseys/', 'All jerseys', products.length]].map(([href, label, n]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : section === href ? ' aria-current="true"' : '') + '>' + label + '<span>' + n + '<span class="sr"> jerseys</span></span></a>').join('') + '</nav>' +
+    '<h2>Teams</h2><div class="chips strip">' + teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div>' +
+    '<ul class="menu-help"><li><a href="' + root + 'help/#ordering">How to order</a></li><li><button type="button" data-versions>Player vs Fan Version</button></li><li><button type="button" data-size-guide>Size guide</button></li><li><a href="' + root + 'help/#delivery">Delivery and returns</a></li><li><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></li></ul></div>' +
+    '<div class="menu-foot"><a class="btn btn-full" href="' + esc(generalChat) + '" target="_blank" rel="noopener">' + icon.chat + 'Chat on WhatsApp</a></div></dialog>\n' +
     '<dialog id="search" class="sheet search" aria-label="Search jerseys"><form action="' + root + 'jerseys/" role="search"><label class="sr" for="q">Search by team, country or colour</label>' + icon.search + '<input id="q" name="q" type="search" placeholder="Team, country or colour" autocomplete="off" enterkeyhint="search">' + closeBtn('Close search') + '</form><div class="search-body"><p class="search-status" role="status" data-search-status></p><ul class="results" data-search-results></ul><div data-search-teams><h2>Teams</h2><div class="chips">' +
     teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div></div></div></dialog>\n' +
-    sizeGuide() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
+    sizeGuide() + versionsDialog() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
 }
 const teamHref = (root, t) => root + (t.items.length === 1 ? t.items[0].path : 'jerseys/?team=' + encodeURIComponent(t.name));
 
@@ -102,12 +109,22 @@ function sizeGuide() {
   const chart = store.sizeChart;
   return '<dialog id="size-guide" class="guide" aria-labelledby="guide-title"><div class="guide-head"><h2 id="guide-title">Find your size</h2>' + closeBtn('Close size guide') + '</div>' +
     (chart ? '<table><thead><tr>' + chart.columns.map(c => '<th scope="col">' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' + chart.rows.map(r => '<tr>' + r.map((c, i) => i ? '<td>' + esc(c) + '</td>' : '<th scope="row">' + esc(c) + '</th>').join('') + '</tr>').join('') + '</tbody></table>' : '') +
-    '<p>Take a shirt that already fits you well and lay it flat.</p>' +
+    '<div class="fit-notice"><p><strong>Player Version jerseys generally have a slimmer, athletic fit.</strong> If you like a more relaxed fit, consider sizing up. Fit varies by manufacturer, season and model.</p><button type="button" class="link" data-versions>Player vs Fan Version</button></div>' +
+    '<p>To check, take a shirt that already fits you well and lay it flat.</p>' +
     '<div class="guide-cols"><svg viewBox="0 0 220 210" role="img" aria-label="Shirt laid flat, with chest measured from armpit to armpit and length from collar to hem"><path class="shirt" d="M78 18 34 36 10 88l32 14 12-20v110h112V82l12 20 32-14-24-52-44-18c-8 14-56 14-64 0Z"/><path class="measure" d="M56 92h108M56 86v12M164 86v12M110 30v160M104 190h12M104 30h12"/><text x="66" y="84">Chest</text><text x="118" y="150">Length</text></svg>' +
     '<form data-fit novalidate><div><label for="chest">Chest, armpit to armpit (cm)</label><input id="chest" name="chest" type="number" inputmode="decimal" min="30" max="90" aria-describedby="chest-error"><p class="error" id="chest-error" data-error="chest" role="alert"></p></div>' +
     '<div><label for="hem">Length, collar to hem (cm)</label><input id="hem" name="hem" type="number" inputmode="decimal" min="40" max="110" aria-describedby="hem-error"><p class="error" id="hem-error" data-error="hem" role="alert"></p></div>' +
     '<button class="btn btn-full">Ask which size fits</button><p class="fine">Opens WhatsApp with your measurements filled in.</p></form></div></dialog>\n';
 }
+
+/* Player and Fan Version. The same comparison is used on the homepage, the help page and in the dialog. */
+const comparison = h => '<div class="versus">' + [
+  ['Player Version', 'player', [['Fit', 'Slimmer and athletic, designed around an athletic silhouette.'], ['Build', 'Lightweight, performance-oriented construction.'], ['Design', 'Match-inspired design and detailing.']]],
+  ['Fan Version', 'fan', [['Fit', 'Generally more relaxed.'], ['Build', 'Typically different fabric and construction.'], ['Design', 'Made mainly for supporters and everyday wear.']]]
+].map(([name, cls, rows]) => '<div class="versus-col ' + cls + '"><' + h + '>' + name + '</' + h + '><dl>' + rows.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>').join('') + '</dl></div>').join('') + '</div>' +
+  '<div class="versus-note"><p>These are general differences. Specifications vary by manufacturer, season and model.</p><p><strong>Player Version describes a style of jersey, not who made it.</strong> Some are authenticated by the manufacturer. Others are made independently and inspired by the Player Version design. Ask us which applies before you order.</p></div>';
+const versionsDialog = () => '<dialog id="versions" class="guide versions" aria-labelledby="versions-title"><div class="guide-head"><h2 id="versions-title">Player vs Fan Version</h2>' + closeBtn('Close comparison') + '</div>' + comparison('h3') +
+  '<div class="ctas"><button type="button" class="btn" data-size-guide>Find your size</button><a class="btn btn-line" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, 'Hi! I have a question about Player Version jerseys.')) + '">Ask on WhatsApp</a></div></dialog>\n';
 
 const crumbs = (root, items) => '<nav class="crumbs" aria-label="Breadcrumb"><ol>' + items.map(([label, href], i) => '<li>' + (i < items.length - 1 ? '<a href="' + root + href + '">' + esc(label) + '</a>' : '<span aria-current="page">' + esc(label) + '</span>') + '</li>').join('') + '</ol></nav>';
 const crumbLD = items => ({ '@type': 'BreadcrumbList', itemListElement: items.map(([name, href], i) => ({ '@type': 'ListItem', position: i + 1, name, item: site + href })) });
@@ -126,50 +143,56 @@ const add = (file, html, indexed = true) => { pages.push({ file, indexed }); con
   const priceLines = [...new Set(products.map(p => p.price))].sort((a, b) => a - b).map(price => list(categories.filter(c => c.items.some(p => p.price === price)).map((c, i) => i && c.label === 'Cricket' ? 'cricket' : c.label)) + ' jerseys are ' + money(price));
   const main =
   '<section class="hero" id="home"><div class="lineup">' + hero.map((p, i) => '<a href="' + p.path + '" class="n' + i + '">' + img('', p, { sizes: '(min-width:700px) 20vw, 50vw', eager: i === 1 || i === 2, alt: p.name + ' jersey' }) + '<span>' + esc(p.name) + '</span></a>').join('') + '</div>' +
-  '<div class="hero-text"><h1>Wear your game</h1><div class="hero-row"><p>Player-version football, cricket and Formula 1 jerseys ' + priceText(products) + ', in sizes ' + sizeRange + '. Pick yours and order on WhatsApp.</p><div class="ctas"><a class="btn" href="jerseys/">Shop jerseys</a><a class="btn btn-line" href="#collections">Explore collections</a></div></div></div></section>\n' +
+  '<div class="hero-text"><h1>Wear <br>your game</h1><div class="hero-row"><p>We specialise in Player Version jerseys for football, cricket and Formula 1, ' + priceText(products) + ', in sizes ' + sizeRange + '. Pick yours and order on WhatsApp.</p><div class="ctas"><a class="btn" href="jerseys/">Shop jerseys' + icon.arrow + '</a><a class="btn btn-line" href="#collections">Explore collections</a></div></div></div></section>\n' +
 
   '<section class="block" id="collections"><h2 class="big">Shop by sport</h2><div class="sports">' + categories.map(c => { const p = byId(c.cover) || c.items[0]; return '<a class="sport" id="' + c.slug + '" href="' + c.slug + '/"><div class="sport-photo">' + img('', p, { sizes: '(min-width:700px) 45vw, 100vw', alt: '', position: c.coverPosition }) + '</div><div class="sport-text"><h3>' + esc(c.label) + '</h3><p>' + count(c.items.length) + ', ' + priceText(c.items) + '</p></div></a>'; }).join('') + '</div></section>\n' +
 
-  (season.length ? '<section class="block rail-block" id="collection"><div class="head"><h2 class="big">26/27 club jerseys</h2><a class="more" href="football/">See all ' + football.items.length + '</a></div><div class="rail" tabindex="0" role="region" aria-label="26/27 club jerseys, scrolls sideways">' + season.map(p => card('', p, { heading: 'h3', sizes: '(min-width:1100px) 25vw, (min-width:700px) 34vw, 68vw' })).join('') + '</div></section>\n' : '') +
+  '<section class="built" aria-labelledby="built-title"><div class="built-text"><h2 id="built-title">Player Version. <br>Built different.</h2><p>' + esc(store.brandName) + ' specialises in Player Version jerseys. They generally have a slimmer, athletic cut than Fan Versions, with lightweight construction and match-inspired details.</p><a class="btn btn-light caps" href="#player-vs-fan" data-scroll>Understand the difference' + icon.arrow + '</a></div>' +
+  (byId(store.versionPhoto) ? '<a class="built-photo" href="' + byId(store.versionPhoto).path + '">' + img('', byId(store.versionPhoto), { sizes: '(min-width:900px) 50vw, 100vw' }) + '</a>' : '') + '</section>\n' +
+  '<section class="block" id="player-vs-fan" tabindex="-1" aria-labelledby="pvf-title"><div class="head"><h2 class="big" id="pvf-title">Player vs Fan Version</h2><button type="button" class="more" data-size-guide>Size guide' + icon.arrow + '</button></div>' + comparison('h3') + '</section>\n' +
 
-  (split.length === 2 && split.every(p => p.colour) ? '<section class="split" aria-labelledby="split-title"><div class="split-photos">' + split.map(p => '<a href="' + p.path + '">' + img('', p, { sizes: '50vw' }) + '<span>' + esc(p.name) + '</span></a>').join('') + '</div><div class="split-text"><h2 class="big" id="split-title">' + esc(split[0].team) + ': ' + esc(split[0].colour.toLowerCase()) + ' or ' + esc(split[1].colour.toLowerCase()) + '</h2><a class="btn" href="' + teamHref('', { name: split[0].team, items: split }) + '">Compare both jerseys</a></div></section>\n' : '') +
+  (season.length ? '<section class="block rail-block" id="collection"><div class="head"><h2 class="big">26/27 club jerseys</h2><div class="head-side"><a class="more" href="football/">See all ' + football.items.length + icon.arrow + '</a><div class="rail-nav"><button type="button" class="icon" data-rail="-1" aria-label="Previous jerseys" disabled>' + icon.arrow + '</button><button type="button" class="icon" data-rail="1" aria-label="Next jerseys">' + icon.arrow + '</button></div></div></div><div class="rail strip" tabindex="0" role="region" aria-label="26/27 club jerseys, scrolls sideways">' + season.map(p => card('', p, { heading: 'h3', sizes: '(min-width:1100px) 25vw, (min-width:700px) 34vw, 68vw' })).join('') + '</div></section>\n' : '') +
 
-  (away.length ? '<section class="block"><div class="head"><h2 class="big">Away days</h2><a class="more" href="jerseys/?kit=' + store.awayRail + '">See all ' + away.length + '</a></div><div class="grid four">' + away.slice(1, 5).map(p => card('', p, { heading: 'h3', sizes: '(min-width:900px) 25vw, 50vw' })).join('') + '</div></section>\n' : '') +
+  (split.length === 2 && split.every(p => p.colour) ? '<section class="split" aria-labelledby="split-title"><div class="split-photos">' + split.map(p => '<a href="' + p.path + '">' + img('', p, { sizes: '50vw' }) + '<span>' + esc(p.name) + '</span></a>').join('') + '</div><div class="split-text"><h2 class="big" id="split-title">' + esc(split[0].team) + ': ' + esc(split[0].colour.toLowerCase()) + ' or ' + esc(split[1].colour.toLowerCase()) + '</h2><a class="btn" href="' + teamHref('', { name: split[0].team, items: split }) + '">Compare both jerseys' + icon.arrow + '</a></div></section>\n' : '') +
 
-  (cricket ? '<section class="trio" aria-labelledby="trio-title"><div class="head"><h2 class="big" id="trio-title">One India, ' + (cricket.items.length === 3 ? 'three formats' : 'every format') + '</h2><a class="more" href="cricket/">Shop cricket</a></div><div class="trio-photos">' + cricket.items.map(p => '<a href="' + p.path + '">' + img('', p, { sizes: '(min-width:700px) 33vw, 80vw' }) + '<span class="trio-name">' + esc(p.name) + ' <span>' + money(p.price) + '</span></span></a>').join('') + '</div></section>\n' : '') +
+  (away.length ? '<section class="block"><div class="head"><h2 class="big">Away days</h2><a class="more" href="jerseys/?kit=' + store.awayRail + '">See all ' + away.length + icon.arrow + '</a></div><div class="grid four">' + away.slice(1, 5).map(p => card('', p, { heading: 'h3', sizes: '(min-width:900px) 25vw, 50vw' })).join('') + '</div></section>\n' : '') +
+
+  (cricket ? '<section class="trio" aria-labelledby="trio-title"><div class="head"><h2 class="big" id="trio-title">One India, <br>' + (cricket.items.length === 3 ? 'three formats' : 'every format') + '</h2><a class="more" href="cricket/">Shop cricket' + icon.arrow + '</a></div><div class="trio-photos strip">' + cricket.items.map(p => '<a href="' + p.path + '">' + img('', p, { sizes: '(min-width:700px) 33vw, 80vw' }) + '<span class="trio-name">' + esc(p.name) + ' <span>' + money(p.price) + '</span></span></a>').join('') + '</div></section>\n' : '') +
 
   '<section class="teams" id="teams" aria-labelledby="teams-title"><div class="teams-list"><h2 id="teams-title">Find your team</h2><ul>' + teams.map((t, i) => '<li><a href="' + teamHref('', t) + '" data-team-photo="' + i + '">' + esc(t.name) + ' <span>' + t.items.length + '<span class="sr"> ' + (t.items.length === 1 ? 'jersey' : 'jerseys') + '</span></span></a></li>').join('') + '</ul></div><div class="teams-photo" aria-hidden="true">' + teams.map((t, i) => '<div data-photo="' + i + '"' + (i ? '' : ' class="on"') + '>' + img('', t.items[0], { sizes: '40vw', alt: '' }) + '</div>').join('') + '</div></section>\n' +
 
   '<section class="block how" id="how"><h2 class="big">Order in one message</h2><ol><li><h3>Pick a jersey and size</h3><p>Every jersey is listed in sizes ' + sizeRange + '.</p></li><li><h3>Send it on WhatsApp</h3><p>Your jersey, size, quantity and price are already typed out. Just press send.</p></li><li><h3>Talk to the store</h3><p>We reply on ' + esc(store.whatsappDisplay) + ' to confirm availability and the details of your order.</p></li></ol><p class="how-price">' + priceLines.map(esc).join('. ') + '. The price on the page is the price in your message.</p></section>\n' +
 
   '<section class="ask"><div><h2 class="big">Can’t find your jersey?</h2><p>Tell us the team, player or design you want and we’ll help you find it.</p><a class="btn btn-light" href="' + esc(waLink(store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: ")) + '" target="_blank" rel="noopener">Ask on WhatsApp</a></div><div><h2 class="big">On Instagram</h2><p>Follow the store.</p><a class="btn btn-ghost" href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">' + esc(store.instagramHandle) + '</a></div></section>';
-  add('', shell({ path: '', root: '', title: 'Football, Cricket and F1 Jerseys Online | ' + store.brandName, description: 'Shop player-version club, India cricket and Mercedes F1 jerseys ' + priceText(products) + '. Sizes ' + sizeRange + '. Choose your jersey and order on WhatsApp.', main,
+  add('', shell({ path: '', root: '', title: 'Football, Cricket and F1 Jerseys Online | ' + store.brandName, description: 'Shop Player Version club, India cricket and Mercedes F1 jerseys ' + priceText(products) + '. Sizes ' + sizeRange + '. Choose your jersey and order on WhatsApp.', main,
     jsonld: [{ '@type': 'Organization', '@id': site + '#store', name: store.brandName, url: site, logo: site + 'assets/icon-180.png', sameAs: [store.instagramUrl], contactPoint: { '@type': 'ContactPoint', contactType: 'sales', telephone: '+' + store.whatsappNumber } }, { '@type': 'WebSite', name: store.brandName, url: site, potentialAction: { '@type': 'SearchAction', target: site + 'jerseys/?q={search_term_string}', 'query-input': 'required name=search_term_string' } }] }));
 }
 
 /* Listing pages --------------------------------------------------------- */
-function facets(items) { // only shows filters that would actually narrow this list
-  const uniq = f => [...new Set(items.flatMap(f))].filter(v => v !== '' && v != null);
-  const groups = [
-    ['team', 'Team', uniq(p => p.team).sort()],
-    // "Home" is offered only once every football jersey says which kit it is; otherwise it would hide home shirts that aren't labelled.
-    ['kit', 'Kit', uniq(p => p.kit).filter(k => k !== 'Home' || items.every(p => p.category !== 'Football' || p.kit))],
-    ['season', 'Season', uniq(p => p.season)],
-    ['colour', 'Colour', uniq(p => (p.colour || '').split(' and ').map(c => c[0]?.toUpperCase() + c.slice(1)).filter(c => c !== 'undefined')).sort()],
-    ['price', 'Price', uniq(p => p.price).sort((a, b) => a - b)],
-    ['size', 'Size', items.some(p => p.soldOut || p.soldOutSizes?.length) ? store.sizes : []]
-  ];
-  return items.length < 5 ? [] : groups.filter(([key, , v]) => v.length > 1 || (v.length && items.some(p => !p[key])));
+function facets(items) { // every listing page gets the same sections in the same order; one is left out only when no jersey has that detail
+  const count = f => { const n = new Map(); items.forEach(p => f(p).filter(v => v !== '' && v != null).forEach(v => n.set(v, (n.get(v) || 0) + 1))); return [...n]; };
+  const byName = (a, b) => String(a[0]).localeCompare(b[0]);
+  const colours = p => (p.colour || '').split(' and ').filter(Boolean).map(c => c[0].toUpperCase() + c.slice(1));
+  const labelled = items.every(p => p.category !== 'Football' || p.kit); // "Home" would hide home shirts that aren't labelled yet
+  const seasons = new Set(products.map(p => p.season).filter(Boolean)), tracksSizes = products.some(p => p.soldOut || p.soldOutSizes?.length);
+  return [
+    ['team', 'Team', count(p => [p.team]).sort(byName)],
+    ['kit', 'Kit', count(p => [p.kit]).filter(([k]) => k !== 'Home' || labelled)],
+    ['season', 'Season', seasons.size > 1 ? count(p => [p.season]) : []],
+    ['colour', 'Colour', count(colours).sort(byName)],
+    ['price', 'Price', count(p => [p.price]).sort((a, b) => a[0] - b[0])],
+    ['size', 'Size', tracksSizes ? store.sizes.map(s => [s, items.filter(p => !p.soldOut && !(p.soldOutSizes || []).includes(s)).length]) : []]
+  ].filter(([, , v]) => v.length);
 }
 function listingPage({ slug, h1, title, description, intro, items, trail }) {
   const root = '../', groups = facets(items);
   const tabs = [['jerseys/', 'All', products.length], ...categories.map(c => [c.slug + '/', c.label, c.items.length])];
   const main = '<div class="list-top">' + crumbs(root, trail) + '<h1 class="big">' + esc(h1) + '</h1><p>' + intro + '</p></div>' +
-    '<div class="bar"><nav class="tabs" aria-label="Sport">' + tabs.map(([href, label, n]) => '<a href="' + root + href + '"' + (href === slug + '/' ? ' aria-current="page"' : '') + '>' + label + ' <span>' + n + '</span></a>').join('') + '</nav>' +
-    '<div class="tools">' + (groups.length ? '<button type="button" class="filter-open" data-open="filters">Filter<span data-filter-count></span></button>' : '') + '<label class="sort"><span>Sort</span><select data-sort aria-label="Sort"><option value="">Featured</option><option value="new">Newest added</option>' + (new Set(items.map(p => p.price)).size > 1 ? '<option value="low">Price, low to high</option><option value="high">Price, high to low</option>' : '') + '<option value="az">Name, A to Z</option></select></label></div></div>' +
-    '<div class="list' + (groups.length ? '' : ' no-filters') + '">' +
-    (groups.length ? '<dialog id="filters" class="filters" aria-label="Filters"><div class="filters-head"><h2>Filter</h2>' + closeBtn('Close filters') + '</div><form data-filters>' + groups.map(([key, label, values], i) => '<details' + (i < 3 ? ' open' : '') + '><summary>' + label + '</summary><div class="opts opts-' + key + '">' + values.map(v => '<label><input type="checkbox" name="' + key + '" value="' + esc(v) + '"><span>' + (key === 'price' ? money(v) : esc(v)) + '</span></label>').join('') + '</div></details>').join('') + '</form><div class="filters-foot"><button type="button" class="btn btn-line" data-clear>Clear</button><button type="button" class="btn" data-close data-show>Show ' + count(items.length) + '</button></div></dialog>' : '') +
-    '<div class="list-main"><div class="status"><p role="status" data-count>' + count(items.length) + '</p><div class="active" data-active></div></div><div class="grid" data-grid>' + items.map((p, i) => card(root, p, { eager: i < 2 })).join('') + '</div>' +
+    '<div class="bar"><nav class="tabs strip" aria-label="Sport">' + tabs.map(([href, label, n]) => '<a href="' + root + href + '"' + (href === slug + '/' ? ' aria-current="page"' : '') + '>' + label + ' <span>' + n + '</span></a>').join('') + '</nav>' +
+    '<div class="tools">' + '<button type="button" class="filter-open" data-open="filters">' + icon.filter + 'Filter<span data-filter-count></span></button><label class="sort">' + icon.sort + '<span>Sort</span><select data-sort aria-label="Sort"><option value="">Featured</option><option value="new">Newest added</option>' + (new Set(items.map(p => p.price)).size > 1 ? '<option value="low">Price, low to high</option><option value="high">Price, high to low</option>' : '') + '<option value="az">Name, A to Z</option></select></label></div></div>' +
+    '<div class="list">' +
+    '<dialog id="filters" class="filters" aria-label="Filters"><div class="filters-head"><h2>Filter</h2>' + closeBtn('Close filters') + '</div><form data-filters>' + groups.map(([key, label, values]) => '<details open><summary>' + label + '</summary><div class="opts opts-' + key + '">' + values.map(([v, n]) => '<label><input type="checkbox" name="' + key + '" value="' + esc(v) + '"><span>' + (key === 'price' ? money(v) : esc(v)) + '</span><small>' + n + '</small></label>').join('') + '</div></details>').join('') + '</form><div class="filters-foot"><button type="button" class="btn btn-line" data-clear>Clear</button><button type="button" class="btn" data-close data-show>Show ' + count(items.length) + '</button></div></dialog>' +
+    '<div class="list-main"><div class="status"><p role="status" data-count>' + count(items.length) + '</p><div class="active strip" data-active></div></div><div class="grid" data-grid>' + items.map((p, i) => card(root, p, { eager: i < 2 })).join('') + '</div>' +
     '<div class="empty" data-empty hidden><h2>No jerseys match</h2><p data-empty-text></p><div class="ctas"><button type="button" class="btn" data-clear>Show all jerseys</button><a class="btn btn-line" data-empty-ask target="_blank" rel="noopener" href="' + esc(generalChat) + '">Ask us to find it</a></div></div></div></div>';
   add(slug + '/', shell({ path: slug + '/', title, description, main, listing: true, active: slug + '/', jsonld: [crumbLD(trail), itemListLD(h1, items)] }));
 }
@@ -177,7 +200,7 @@ listingPage({ slug: 'jerseys', h1: 'All jerseys', title: 'All Jerseys: Football,
 for (const c of categories) {
   const names = [...new Set(c.items.map(p => p.team))], seasons = [...new Set(c.items.map(p => p.season).filter(Boolean))];
   const copy = {
-    Football: ['Football jerseys', 'Football Jerseys ' + seasons.join(', ') + ': Club Shirts | ' + store.brandName, 'Player-version ' + seasons.join(', ') + ' club jerseys, including ' + list(names.slice(0, 3)) + ', ' + priceText(c.items) + '. Order on WhatsApp.', seasons.join(', ') + ' shirts from ' + names.length + ' clubs, ' + priceText(c.items) + ' each.'],
+    Football: ['Football jerseys', 'Football Jerseys ' + seasons.join(', ') + ': Club Shirts | ' + store.brandName, 'Player Version ' + seasons.join(', ') + ' club jerseys, including ' + list(names.slice(0, 3)) + ', ' + priceText(c.items) + '. Order on WhatsApp.', seasons.join(', ') + ' shirts from ' + names.length + ' clubs, ' + priceText(c.items) + ' each.'],
     Cricket: ['India cricket jerseys', 'India Cricket Jerseys: Test, T20 and ODI | ' + store.brandName, 'India national team cricket jerseys: ' + list(c.items.map(p => p.name)) + ', ' + priceText(c.items) + '. Order on WhatsApp.', list(c.items.map(p => p.name)) + ', ' + priceText(c.items) + ' each.'],
     'Formula 1': ['Formula 1 jerseys', 'Mercedes AMG Petronas F1 Jerseys | ' + store.brandName, 'Mercedes AMG Petronas Formula 1 team jerseys in ' + list(c.items.map(p => (p.colour || '').toLowerCase())) + ', ' + priceText(c.items) + '. Order on WhatsApp.', list(names) + ' team jerseys in ' + list(c.items.map(p => (p.colour || '').toLowerCase())) + ', ' + priceText(c.items) + ' each.']
   }[c.name] || [c.label + ' jerseys', c.label + ' Jerseys | ' + store.brandName, c.label + ' jerseys ' + priceText(c.items) + '. Order on WhatsApp.', count(c.items.length) + ', ' + priceText(c.items) + '.'];
@@ -190,14 +213,14 @@ for (const p of products) {
   const trail = [['Home', ''], [cat.label, cat.slug + '/'], [p.name, p.path]];
   const siblings = products.filter(x => x.team === p.team && x.id !== p.id);
   const related = [...siblings, ...products.filter(x => x.category === p.category && x.team !== p.team), ...products.filter(x => x.category !== p.category)].slice(0, 4);
-  const facts = [['Team', p.team], ['Season', p.season], ['Kit', p.kit], ['Version', store.version], ['Colour', p.colour], ['Sizes', store.sizes.join(', ')]].filter(([, v]) => v);
+  const facts = [['Team', p.team], ['Season', p.season], ['Kit', p.kit], ['Version', p.version], ['Colour', p.colour], ['Sizes', store.sizes.join(', ')]].filter(([, v]) => v);
   const photos = p.photos.length ? p.photos : [undefined];
   const policy = (key, fallback) => esc(store.policies?.[key] || fallback);
   const main = '<div class="pdp-top"><a class="back" data-back hidden href="' + root + cat.slug + '/">Back to results</a>' + crumbs(root, trail) + '</div>' +
     '<div class="pdp"><div class="gallery' + (photos.length > 1 ? ' many' : '') + '">' + photos.map((photo, i) => photo ? '<button type="button" class="shot" data-zoom="' + root + photo.base + '-' + photo.widths.at(-1) + '.webp" aria-label="Zoom photo ' + (i + 1) + ' of ' + photos.length + '">' + img(root, p, { sizes: '(min-width:900px) 58vw, 100vw', eager: !i, photo, alt: p.name + ' jersey' + (i ? ', photo ' + (i + 1) : p.look ? '. ' + p.look : '') }) + '</button>' : '<div class="shot">' + img(root, p, {}) + '</div>').join('') + '</div>' +
-    '<div class="buy"><p class="buy-team">' + esc(p.team) + '</p><h1>' + esc(p.name) + '</h1><p class="buy-meta">' + esc([store.version, p.kit && p.kit + ' kit', p.season && 'Season ' + p.season].filter(Boolean).join(', ')) + '</p><p class="buy-price">' + priceHTML(p) + '</p>' +
+    '<div class="buy"><p class="buy-team">' + esc(p.team) + '</p><h1>' + esc(p.name) + '</h1><div class="version-row">' + (p.version ? '<span class="version-tag">' + esc(p.version) + '</span>' : '') + '<button type="button" class="link" data-versions>Player vs Fan Version</button></div><p class="buy-meta">' + esc([p.kit && p.kit + ' kit', p.season && 'Season ' + p.season].filter(Boolean).join(', ')) + '</p><p class="buy-price">' + priceHTML(p) + '</p>' +
     (siblings.length ? '<div class="others"><p>More from ' + esc(p.team) + '</p><div>' + [p, ...siblings].sort((a, b) => a.id - b.id).map(x => '<a href="' + root + x.path + '"' + (x === p ? ' aria-current="page"' : '') + ' aria-label="' + esc(x.name) + '">' + img(root, x, { sizes: '72px', alt: '' }) + '</a>').join('') + '</div></div>' : '') +
-    orderForm(p, store, 'o') + '<script type="application/json" id="product">' + JSON.stringify({ product: { id: p.id, name: p.name, season: p.season || '', price: p.price, url: p.url }, store: { whatsappNumber: store.whatsappNumber, maxQuantity: store.maxQuantity } }).replace(/</g, '\\u003c') + '</script>' +
+    orderForm(p, store, 'o') + '<script type="application/json" id="product">' + JSON.stringify({ product: { id: p.id, name: p.name, season: p.season || '', version: p.version || '', price: p.price, url: p.url }, store: { whatsappNumber: store.whatsappNumber, maxQuantity: store.maxQuantity } }).replace(/</g, '\\u003c') + '</script>' +
     '<a class="question" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Ask a question about this jersey</a>' +
     '<div class="info"><details open><summary>About this jersey</summary>' + (p.look ? '<p>' + esc(p.look) + '</p>' : '') + (p.description ? '<p>' + esc(p.description) + '</p>' : '') + '<dl>' + facts.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + (p.material ? '<div><dt>Material</dt><dd>' + esc(p.material) + '</dd></div>' : '') + '</dl></details>' +
     '<details><summary>Delivery and returns</summary><p>' + policy('delivery', 'Ask us on WhatsApp for delivery time and charges to your PIN code.') + '</p><p>' + policy('returns', 'Check the return and exchange terms with us before you confirm your order.') + '</p></details>' +
@@ -207,8 +230,8 @@ for (const p of products) {
     '<dialog id="zoom" class="zoom" aria-label="' + esc(p.name) + ' photo">' + closeBtn('Close photo') + '<div class="zoom-scroll" tabindex="0"><img alt="' + esc(p.name) + ' jersey, enlarged"></div></dialog>';
   const offer = { '@type': 'Offer', url: p.url, price: String(p.price), priceCurrency: store.currency, itemCondition: undefined, seller: { '@id': site + '#store', '@type': 'Organization', name: store.brandName } };
   if (p.soldOut) offer.availability = 'https://schema.org/OutOfStock'; // stock is otherwise unknown, so nothing is claimed
-  const desc = p.name + ' jersey, ' + store.version.toLowerCase() + ', ' + money(p.price) + '. ' + (p.look ? p.look.split('. ')[0].replace(/\.$/, '') + '. ' : '') + 'Sizes ' + sizeRange + '. Order on WhatsApp.';
-  add(p.path, shell({ path: p.path, type: 'product', title: p.name + ' Jersey, ' + store.version + ' | ' + store.brandName, description: desc, main, image: p.photos[0] ? p.photos[0].base + '-share.jpg' : undefined, active: '',
+  const desc = p.name + ' jersey, ' + (p.version ? p.version + ', ' : '') + money(p.price) + '. ' + (p.look ? p.look.split('. ')[0].replace(/\.$/, '') + '. ' : '') + 'Sizes ' + sizeRange + '. Order on WhatsApp.';
+  add(p.path, shell({ path: p.path, type: 'product', title: p.name + ' Jersey' + (p.version ? ', ' + p.version : '') + ' | ' + store.brandName, description: desc, main, image: p.photos[0] ? p.photos[0].base + '-share.jpg' : undefined, section: cat.slug + '/',
     jsonld: [{ '@type': 'Product', name: p.name + ' jersey', sku: 'R99-' + p.id, image: p.photos.map(x => site + x.base + '-' + x.widths.at(-1) + '.webp'), description: desc, category: p.category + ' jerseys', color: p.colour || undefined, size: store.sizes, url: p.url, offers: offer }, crumbLD(trail)] }));
 }
 
@@ -223,14 +246,16 @@ for (const p of products) {
       ['Can you get a jersey that isn’t listed?', 'Ask us. Send the team, player or design on WhatsApp and we’ll help you find it.']]],
     ['sizing', 'Sizes', [
       ['Which sizes do you list?', list(store.sizes) + '.'],
+      ['How do Player Version jerseys fit?', 'They generally have a slimmer, athletic fit. If you like a more relaxed fit, consider sizing up. Fit varies by manufacturer, season and model.'],
       ['How do I choose?', 'Lay a shirt that fits you flat and measure it from armpit to armpit and from collar to hem. Send us those two numbers and we’ll tell you which size to pick.']]],
     ['delivery', 'Delivery and returns', [
       ['How long does delivery take, and what does it cost?', store.policies.delivery || 'Send us your PIN code on WhatsApp and ask for the time and charge before you confirm.'],
       ['Can I return or exchange a jersey?', store.policies.returns || 'Ask us for the return and exchange terms on WhatsApp before you confirm your order.']]]
   ];
-  const main = '<div class="help"><h1 class="big">Help</h1>' + faq.map(([id, h, qs]) => '<section id="' + id + '"><h2>' + h + '</h2><div>' + qs.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('') + (id === 'sizing' ? '<button type="button" class="btn btn-line" data-size-guide>Open the size guide</button>' : '') + '</div></section>').join('') +
+  const main = '<div class="help"><h1 class="big">Help</h1><nav class="chips strip" aria-label="Help topics">' + [...faq.map(([id, h]) => [id, h]), ['versions-explained', 'Player vs Fan Version'], ['privacy', 'Privacy'], ['about', 'About']].map(([id, h]) => '<a class="chip" href="#' + id + '">' + h + '</a>').join('') + '</nav>' + faq.map(([id, h, qs]) => '<section id="' + id + '"><h2>' + h + '</h2><div>' + qs.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('') + (id === 'sizing' ? '<button type="button" class="btn btn-line" data-size-guide>Open the size guide</button>' : '') + '</div></section>').join('') +
+    '<section id="versions-explained"><h2>Player vs Fan Version</h2><div class="wide">' + comparison('h3') + '</div></section>' +
     '<section id="privacy"><h2>Privacy</h2><div><p>This website has no accounts, analytics or advertising trackers. It keeps the list you were browsing in your browser until you close the tab, so you can go back to it.</p><p>If you add your name or PIN code to an order, they go only into the WhatsApp message you choose to send. The website doesn’t store them. WhatsApp and Instagram handle your messages under their own privacy policies.</p><p>The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p></div></section>' +
-    '<section id="about"><h2>About</h2><div><p>' + esc(store.brandName) + ' sells player-version sports jerseys: football clubs, India cricket and Formula 1. Every order is a conversation with the store on WhatsApp.</p><p><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><br><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></p></div></section></div>';
+    '<section id="about"><h2>About</h2><div><p>' + esc(store.brandName) + ' specialises in Player Version jerseys: football clubs, India cricket and Formula 1. Every order is a conversation with the store on WhatsApp.</p><p><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><br><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></p></div></section></div>';
   add('help/', shell({ path: 'help/', title: 'Ordering, Sizes and Delivery Help | ' + store.brandName, description: 'How to order a jersey from ' + store.brandName + ' on WhatsApp, how to choose your size, and how to ask about delivery and returns.', main, jsonld: [{ '@type': 'FAQPage', mainEntity: faq.flatMap(([, , qs]) => qs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } }))) }, crumbLD([['Home', ''], ['Help', 'help/']])] }));
   add('404.html', shell({ path: '404.html', root: new URL(site).pathname, noindex: true, title: 'Page not found | ' + store.brandName, description: 'This page doesn’t exist.', main: '<div class="lost"><h1 class="big">That page isn’t here</h1><p>The jersey may have moved. Search for your team or see everything we list.</p><div class="ctas"><a class="btn" href="' + new URL(site).pathname + 'jerseys/">Shop jerseys</a><a class="btn btn-line" role="button" data-open="search" href="' + new URL(site).pathname + 'jerseys/">Search</a></div></div>' }), false);
 }
@@ -238,8 +263,8 @@ for (const p of products) {
 /* Search index, sitemap, robots ------------------------------------------ */
 const write = (f, s) => { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.writeFileSync(path.join(OUT, f), s); };
 write('assets/catalog.json', JSON.stringify({
-  store: { whatsappNumber: store.whatsappNumber, whatsappDisplay: store.whatsappDisplay, sizes: store.sizes, maxQuantity: store.maxQuantity, version: store.version },
-  products: products.map(p => ({ id: p.id, name: p.name, team: p.team, category: p.category, season: p.season || '', price: p.price, compareAtPrice: onSale(p) ? p.compareAtPrice : undefined, path: p.path, url: p.url, soldOut: p.soldOut || undefined, soldOutSizes: p.soldOutSizes, terms: terms(p), photo: p.photos[0] && { base: p.photos[0].base, widths: p.photos[0].widths } }))
+  store: { whatsappNumber: store.whatsappNumber, whatsappDisplay: store.whatsappDisplay, sizes: store.sizes, maxQuantity: store.maxQuantity },
+  products: products.map(p => ({ id: p.id, name: p.name, team: p.team, category: p.category, season: p.season || '', version: p.version || '', price: p.price, compareAtPrice: onSale(p) ? p.compareAtPrice : undefined, path: p.path, url: p.url, soldOut: p.soldOut || undefined, soldOutSizes: p.soldOutSizes, terms: terms(p), photo: p.photos[0] && { base: p.photos[0].base, widths: p.photos[0].widths } }))
 }));
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + pages.filter(p => p.indexed).map(({ file }) => { const p = products.find(x => x.path === file); return '  <url><loc>' + site + file + '</loc>' + (p ? p.photos.map(x => '<image:image><image:loc>' + site + x.base + '-' + x.widths.at(-1) + '.webp</image:loc></image:image>').join('') : '') + '</url>'; }).join('\n') + '\n</urlset>\n');
 write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: ' + site + 'sitemap.xml\n');

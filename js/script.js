@@ -4,6 +4,8 @@ const root = document.documentElement.dataset.root;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+
 /* Catalogue: loaded the first time search or quick order needs it */
 let catalogPromise;
 export function catalog() {
@@ -34,7 +36,57 @@ document.addEventListener('click', e => {
     if (opener.dataset.open === 'search') startSearch();
   }
   if (e.target.closest('[data-size-guide]')) openDialog($('#size-guide'));
+  if (e.target.closest('[data-versions]')) openDialog($('#versions'));
+  const jump = e.target.closest('[data-scroll]');
+  if (jump) {
+    e.preventDefault();
+    const target = $(jump.hash);
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+    history.replaceState(history.state, '', jump.hash);
+  }
   if (e.target.closest('[data-close]') || (e.target.matches('dialog') && !e.target.matches('#filters'))) e.target.closest('dialog')?.close();
+});
+
+document.addEventListener('click', e => { // a link inside the menu or search closes it, even when it stays on this page
+  if (e.target.closest('.sheet a[href]:not([target])')) e.target.closest('dialog').close();
+});
+
+/* Header: slides away while reading down on small screens and returns on the way up */
+const small = matchMedia('(max-width:999px)');
+let lastY = scrollY;
+addEventListener('scroll', () => {
+  const y = scrollY, page = document.documentElement.classList;
+  page.toggle('scrolled', y > 8);
+  if (!small.matches || y < 480) page.remove('nav-up');
+  else if (Math.abs(y - lastY) > 6) page.toggle('nav-up', y > lastY);
+  if (Math.abs(y - lastY) > 6) lastY = y;
+}, { passive: true });
+
+/* Sections fade up as they scroll into view. Only things below the first screen are ever hidden. */
+if (!calm.matches && 'IntersectionObserver' in window) {
+  const seen = new IntersectionObserver(entries => entries.forEach(({ target, isIntersecting }) => {
+    if (!isIntersecting) return;
+    seen.unobserve(target);
+    target.classList.remove('below');
+    target.addEventListener('transitionend', () => { target.classList.remove('rise'); target.style.removeProperty('--wait'); }, { once: true });
+  }), { rootMargin: '0px 0px -6% 0px' });
+  const fold = innerHeight;
+  const parts = $$('.block > .big, .head, .sport, .rail, .grid .card, .split-photos, .split-text, .trio-photos, .teams-list, .built-text, .versus-col, .how li, .ask > div').map(el => [el, el.getBoundingClientRect()]);
+  parts.filter(([, r]) => r.height && r.top > fold).forEach(([el, r]) => {
+    el.style.setProperty('--wait', Math.round(r.left / innerWidth * 160) + 'ms');
+    el.classList.add('rise', 'below');
+    seen.observe(el);
+  });
+}
+
+/* Sideways strips: arrow buttons for mouse users */
+$$('.rail').forEach(rail => {
+  const buttons = $$('[data-rail]', rail.closest('section'));
+  const sync = () => buttons.forEach(b => { b.disabled = b.dataset.rail < 0 ? rail.scrollLeft < 8 : rail.scrollLeft > rail.scrollWidth - rail.clientWidth - 8; });
+  buttons.forEach(b => b.addEventListener('click', () => rail.scrollBy({ left: b.dataset.rail * rail.clientWidth * .75, behavior: calm.matches ? 'auto' : 'smooth' })));
+  rail.addEventListener('scroll', sync, { passive: true });
+  sync();
 });
 
 /* Search */

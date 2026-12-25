@@ -7,7 +7,7 @@
   "instagramHandle": "@relicz99goa",
   "currency": "INR",
   "defaultPrice": 1199,
-  "version": "Player version",
+  "version": "Player Version",
   "sizes": [
     "S",
     "M",
@@ -56,6 +56,7 @@
     3,
     13
   ],
+  "versionPhoto": 20,
   "awayRail": "Away",
   "teamAliases": {
     "Manchester United": [

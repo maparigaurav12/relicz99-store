@@ -132,7 +132,7 @@
     "team": "India",
     "category": "Cricket",
     "season": "",
-    "kit": "",
+    "kit": "Test",
     "colour": "White",
     "images": [
       "jersey imags/teaminidatest.jpg"
@@ -146,7 +146,7 @@
     "team": "India",
     "category": "Cricket",
     "season": "",
-    "kit": "",
+    "kit": "T20",
     "colour": "Blue",
     "images": [
       "jersey imags/teaminidat20.jpg"
@@ -160,7 +160,7 @@
     "team": "India",
     "category": "Cricket",
     "season": "",
-    "kit": "",
+    "kit": "ODI",
     "colour": "Blue",
     "images": [
       "jersey imags/teamindiaodi.jpg"
