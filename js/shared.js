@@ -46,17 +46,17 @@ export function orderForm(p, store, prefix) {
     '<button type="button" class="link size-guide-open" data-size-guide>Size guide</button>' +
     (p.version === 'Player Version' ? '<p class="fit-note" id="' + id('fit') + '">Slimmer, athletic fit. Size up for a relaxed fit.</p>' : '') +
     '<p class="error" id="' + id('size-error') + '" data-error="size" role="alert"></p>' +
-    '<div class="qty-row"><label for="' + id('qty') + '">Quantity</label><div class="qty">' +
+    '<div class="buy-row"><label class="sr" for="' + id('qty') + '">Quantity</label><div class="qty">' +
     '<button type="button" data-step="-1" aria-label="Remove one">−</button>' +
     '<input id="' + id('qty') + '" name="quantity" type="number" inputmode="numeric" min="1" max="' + store.maxQuantity + '" value="1" aria-describedby="' + id('qty-error') + '">' +
-    '<button type="button" data-step="1" aria-label="Add one">+</button></div><output class="total" data-total></output></div>' +
-    '<p class="error" id="' + id('qty-error') + '" data-error="quantity" role="alert"></p>' +
+    '<button type="button" data-step="1" aria-label="Add one">+</button></div>' +
+    '<a class="btn" data-order-now target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Order now on WhatsApp</a></div>' +
+    '<p class="error" id="' + id('qty-error') + '" data-error="quantity" role="alert"></p><output class="total" data-total></output>' +
+    '<p class="fine">Opens WhatsApp with your order filled in. We confirm availability and delivery there.</p>' +
     '<details class="extra"><summary>Add your name and PIN code <span>(optional)</span></summary><div class="extra-fields">' +
     '<div><label for="' + id('name') + '">Name</label><input id="' + id('name') + '" name="name" autocomplete="name" maxlength="60"></div>' +
     '<div><label for="' + id('pin') + '">Delivery PIN code</label><input id="' + id('pin') + '" name="pincode" inputmode="numeric" autocomplete="postal-code" maxlength="6" aria-describedby="' + id('pin-error') + '">' +
     '<p class="error" id="' + id('pin-error') + '" data-error="pincode" role="alert"></p></div></div></details>' +
-    '<a class="btn btn-full" data-order-now target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Order now on WhatsApp</a>' +
-    '<p class="fine">Opens WhatsApp with your order filled in. We confirm availability and delivery there.</p>' +
     '<div class="sent" data-sent hidden tabindex="-1"><p><strong>Send the message in WhatsApp to place your enquiry.</strong> Your order is confirmed only when we reply.</p>' +
     '<p>WhatsApp didn’t open? <a data-sent-link target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Try again</a> or <button type="button" class="link" data-copy>copy the message</button> and send it to ' + esc(store.whatsappDisplay) + '.</p></div>' +
     '</form>';

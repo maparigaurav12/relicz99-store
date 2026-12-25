@@ -27,34 +27,30 @@
       "name": "Football",
       "slug": "football",
       "label": "Football",
-      "cover": 2,
-      "coverPosition": "50% 42%"
+      "cover": 7,
+      "banner": 1
     },
     {
       "name": "Cricket",
       "slug": "cricket",
       "label": "Cricket",
-      "cover": 10,
-      "coverPosition": "50% 40%"
+      "cover": 11,
+      "banner": 12
     },
     {
       "name": "Formula 1",
       "slug": "formula-1",
       "label": "Formula 1",
       "cover": 22,
-      "coverPosition": "50% 60%"
+      "banner": 21
     }
   ],
   "hero": [
-    9,
-    2,
-    11,
+    1,
     4,
-    6
-  ],
-  "split": [
+    2,
     3,
-    13
+    12
   ],
   "versionPhoto": 20,
   "awayRail": "Away",

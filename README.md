@@ -4,7 +4,7 @@ Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There 
 
 ## Change jerseys, prices or stock
 
-1. Edit `data/products.json`. Put new photos in `jersey imags/`.
+1. Edit `data/products.json`. Put new photos in `jersey imags/`. For the studio look, also save a cut-out with a transparent background as `jersey imags/cutouts/<slug>.webp`. Without one, the photo shows with its own background.
 2. Run `npm install` once, then `npm run build` after each change. This needs Node 20 or newer.
 3. Run `npm start` and open the address it prints to check the site.
 4. Commit everything, including the generated pages, and push to `main`.
@@ -33,11 +33,12 @@ Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `fo
 - `siteUrl`: change this if you move to your own domain, then rebuild. Page links, the sitemap and WhatsApp messages use it.
 - `policies.delivery`, `policies.returns`, `policies.payment`: empty now. Text added here replaces the "ask us on WhatsApp" wording.
 - `sizeChart`: empty now. Example: `{"columns": ["Size", "Chest (cm)", "Length (cm)"], "rows": [["S", "…", "…"]]}`.
-- `hero`, `split`, `versionPhoto`, `categories[].cover`: product ids used for the big homepage photos.
+- `hero` (five jerseys), `versionPhoto`, `categories[].cover`: product ids used for the big homepage photos. `categories[].banner` is the jersey at the top of a listing page.
 
 ## Code
 
-- `tools/images.mjs` makes web-sized photos. Originals are never changed.
+- `tools/images.mjs` makes web-sized photos. It puts each cut-out on one 4:5 canvas at one scale with one shadow. Originals are never changed, and the zoom view shows them.
+- `css/style.css` starts with the colour, type and spacing values. Use those instead of one-off numbers.
 - `tools/build.mjs` writes the pages, sitemap and search index.
 - `js/shared.js` holds the order form, the WhatsApp message and search. The build and the browser both use it.
 - `js/script.js` runs on every page and `js/listing.js` runs on listing pages.

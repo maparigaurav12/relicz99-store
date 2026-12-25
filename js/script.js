@@ -72,7 +72,7 @@ if (!calm.matches && 'IntersectionObserver' in window) {
     target.addEventListener('transitionend', () => { target.classList.remove('rise'); target.style.removeProperty('--wait'); }, { once: true });
   }), { rootMargin: '0px 0px -6% 0px' });
   const fold = innerHeight;
-  const parts = $$('.block > .big, .head, .sport, .rail, .grid .card, .split-photos, .split-text, .trio-photos, .teams-list, .built-text, .versus-col, .how li, .ask > div').map(el => [el, el.getBoundingClientRect()]);
+  const parts = $$('.block > .big, .head, .sport, .rail, .grid .card, .built h2, .built-photo, .built-text, .compare-text, .versus-col, .india-text, .india-photos a, .away-text, .teams-list, .how li, .chat, .ask > *').map(el => [el, el.getBoundingClientRect()]);
   parts.filter(([, r]) => r.height && r.top > fold).forEach(([el, r]) => {
     el.style.setProperty('--wait', Math.round(r.left / innerWidth * 160) + 'ms');
     el.classList.add('rise', 'below');
@@ -104,7 +104,7 @@ async function renderSearch() {
   }
   if (input.value.trim() !== q) return;
   const found = searchItems(data.products, q);
-  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + (p.photo ? '<img src="' + root + p.photo.base + '-400.webp" alt="" width="64" height="80" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
+  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + (p.photo ? '<img src="' + root + p.photo.base + '-400.webp" alt="" width="64" height="80"' + (p.photo.bleed ? ' class="bleed"' : '') + ' data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
     (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '') +
     (found.length ? '' : '<li><a class="all" target="_blank" rel="noopener" href="' + esc(waLink(data.store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: " + q)) + '">Ask us to find it on WhatsApp</a></li>');
   teamChips.hidden = Boolean(found.length);
@@ -143,7 +143,7 @@ export function bindOrder(form, product, store) {
   const update = () => {
     const { errors, order } = readOrder(form, product, store);
     button.href = Object.keys(errors).length ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
-    $('[data-total]', form).textContent = !errors.quantity && order.quantity > 1 ? money(product.price * order.quantity) : '';
+    $('[data-total]', form).textContent = !errors.quantity && order.quantity > 1 ? order.quantity + ' jerseys, ' + money(product.price * order.quantity) : '';
     $$('[data-step]', form).forEach(b => { b.disabled = b.dataset.step < 0 ? qty.value <= 1 : qty.value >= store.maxQuantity; });
     form.dispatchEvent(new CustomEvent('orderchange', { detail: order }));
     return { errors, order };
@@ -199,6 +199,14 @@ $('#zoom .zoom-scroll')?.addEventListener('click', e => {
   if (box.classList.toggle('in')) { box.scrollLeft = x * box.scrollWidth - box.clientWidth / 2; box.scrollTop = y * box.scrollHeight - box.clientHeight / 2; }
 });
 
+/* Several photos: the thumbnails and the swipe strip follow each other */
+const gallery = $('[data-gallery]');
+if (gallery) {
+  const thumbs = $$('[data-thumb]');
+  thumbs.forEach(t => t.addEventListener('click', () => gallery.scrollTo({ left: t.dataset.thumb * gallery.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' })));
+  gallery.addEventListener('scroll', () => { const at = Math.round(gallery.scrollLeft / gallery.clientWidth); thumbs.forEach((t, i) => i === at ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')); }, { passive: true });
+}
+
 /* Back to results keeps the filters, search and scroll position of the list you came from */
 const back = $('[data-back]');
 if (back && document.referrer) {
@@ -220,7 +228,7 @@ document.addEventListener('click', async e => {
     const p = products.find(x => x.id === Number(b.dataset.quick));
     if (!p || p.soldOut) throw new Error('open the page instead');
     const w = p.photo && (p.photo.widths.find(x => x >= 800) || p.photo.widths.at(-1));
-    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '') + '</p>' + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
+    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '"' + (p.photo.bleed ? ' class="bleed"' : '') + '>' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '') + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
     bindOrder($('#quick form'), p, store);
     openDialog($('#quick'));
   } catch { location.href = b.dataset.href; }
