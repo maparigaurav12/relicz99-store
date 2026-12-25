@@ -1,255 +1,192 @@
-/* RELICZ99 — product catalogue and WhatsApp ordering */
-const CONFIG = {
-  brandName: "Relicz99",
-  whatsappNumber: "917057059903", // India country code +91 + 7057059903
-  currency: "₹",
-  price: 1199,
-  instagramUrl: "https://www.instagram.com/relicz99goa?utm_source=ig_web_button_share_sheet&mdxt=ZDNlZDc0MzIxNw=="
-};
+import { esc, money, waLink, orderMessage, orderForm, searchItems, initials } from './shared.js';
 
-// Replace image paths with your own original product photographs.
-// Set image to "" to show the designed placeholder.
-const products = [
-  {id:1,name:"Manchester United 26/27",team:"Manchester United",category:"Football",image:"jersey%20imags/manu.jpg"},
-  {id:2,name:"FC Barcelona 26/27",team:"FC Barcelona",category:"Football",image:"jersey%20imags/barca.jpg"},
-  {id:3,name:"Real Madrid 26/27",team:"Real Madrid",category:"Football",image:"jersey%20imags/realmadrid.jpg"},
-  {id:4,name:"Manchester City 26/27",team:"Manchester City",category:"Football",image:"jersey%20imags/mancity.jpg"},
-  {id:5,name:"Liverpool 26/27",team:"Liverpool",category:"Football",image:"jersey%20imags/liverpool.jpg"},
-  {id:6,name:"Inter Milan 26/27",team:"Inter Milan",category:"Football",image:"jersey%20imags/inter.jpg"},
-  {id:7,name:"Arsenal 26/27",team:"Arsenal",category:"Football",image:"jersey%20imags/arsenal.jpg"},
-  {id:8,name:"Bayern Munich 26/27",team:"Bayern Munich",category:"Football",image:"jersey%20imags/bayern.jpg"},
-  {id:9,name:"AC Milan 26/27",team:"AC Milan",category:"Football",image:"jersey%20imags/acmilan.jpg"},
-  {id:10,name:"India Test",team:"India",category:"Cricket",image:"jersey%20imags/teaminidatest.jpg"},
-  {id:11,name:"India T20",team:"India T20",category:"Cricket",image:"jersey%20imags/teaminidat20.jpg"},
-  {id:12,name:"India ODI",team:"India ODI",category:"Cricket",image:"jersey%20imags/teamindiaodi.jpg"},
-  {id:13,name:"Real Madrid Away 26/27",team:"Real Madrid",category:"Football",image:"jersey%20imags/realmadridaway.jpg"},
-  {id:14,name:"FC Barcelona Away 26/27",team:"FC Barcelona",category:"Football",image:"jersey%20imags/barcaaway.jpg"},
-  {id:15,name:"Bayern Munich Away 26/27",team:"Bayern Munich",category:"Football",image:"jersey%20imags/bayernaway.jpg"},
-  {id:16,name:"AC Milan Away 26/27",team:"AC Milan",category:"Football",image:"jersey%20imags/acmilanaway.jpg"},
-  {id:17,name:"Arsenal Away 26/27",team:"Arsenal",category:"Football",image:"jersey%20imags/arsenalaway.jpg"},
-  {id:18,name:"Atletico Madrid 26/27",team:"Atletico Madrid",category:"Football",image:"jersey%20imags/atleticomadrid.jpg"},
-  {id:19,name:"Chelsea Home 26/27",team:"Chelsea",category:"Football",image:"jersey%20imags/chelseahome.jpg"},
-  {id:20,name:"Chelsea Away 26/27",team:"Chelsea",category:"Football",image:"jersey%20imags/chelseaaway.jpg"},
-  {id:21,name:"Adidas Mercedes AMG Petronas - Black",team:"Mercedes AMG Petronas",category:"Formula 1",image:"jersey%20imags/mercedesamg.jpg", price:1999},
-  {id:22,name:"Adidas Mercedes AMG Petronas - White",team:"Mercedes AMG Petronas",category:"Formula 1",image:"jersey%20imags/mercedespetronaswhite.jpg", price:1999}
-];
+const root = document.documentElement.dataset.root;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
-const productGrid = document.getElementById("product-grid");
-const noResults = document.getElementById("no-results");
-const searchInput = document.getElementById("site-search");
-const modal = document.getElementById("product-modal");
-const sizeError = document.getElementById("size-error");
-let activeFilter = "All";
-let activeProduct = null;
-let selectedSize = "";
-
-function placeholderMarkup(product) {
-  const initials = product.name.split(/\s+/).slice(0,2).map(word => word[0]).join("").toUpperCase();
-  return `<div class="product-placeholder" aria-label="${product.name} placeholder"><strong>${initials}</strong></div>`;
+/* Catalogue: loaded the first time search or quick order needs it */
+let catalogPromise;
+export function catalog() {
+  catalogPromise ||= fetch(root + 'assets/catalog.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { catalogPromise = undefined; throw e; });
+  return catalogPromise;
 }
 
-function productImageMarkup(product, extraClass = "") {
-  if (!product.image) return placeholderMarkup(product);
-  return `<img class="${extraClass}" src="${product.image}" alt="${product.name} authentic player version jersey" loading="lazy" data-fallback-product-id="${product.id}">`;
+/* Broken photos fall back to the jersey's initials */
+function photoFailed(img) {
+  if (img.classList.contains('alt')) return img.remove();
+  const box = document.createElement('div');
+  box.className = 'no-photo';
+  if (img.alt) { box.setAttribute('role', 'img'); box.setAttribute('aria-label', img.alt + ' (photo unavailable)'); }
+  box.innerHTML = '<span>' + esc(img.dataset.initials) + '</span>';
+  img.closest('.shot')?.setAttribute('disabled', '');
+  img.replaceWith(box);
 }
+document.addEventListener('error', e => { if (e.target.matches?.('img[data-initials]')) photoFailed(e.target); }, true);
+$$('img[data-initials]').forEach(img => { if (img.complete && img.currentSrc && !img.naturalWidth) photoFailed(img); });
 
-function attachImageFallbacks() {
-  document.querySelectorAll("img[data-fallback-product-id]").forEach(img => {
-    if (img.dataset.fallbackBound === "true") return;
-    img.dataset.fallbackBound = "true";
-    img.addEventListener("error", () => {
-      const product = products.find(item => item.id === Number(img.dataset.fallbackProductId));
-      if (!product) return;
-      const parent = img.parentElement;
-      if (!parent) return;
-      parent.innerHTML = placeholderMarkup(product);
-    });
-  });
-}
-
-function renderProducts() {
-  const query = (searchInput?.value || "").trim().toLowerCase();
-  let visible = products.filter(product => {
-    const matchesFilter = activeFilter === "All" || product.category === activeFilter;
-    const matchesSearch = `${product.name} ${product.team} ${product.category}`.toLowerCase().includes(query);
-    return matchesFilter && matchesSearch;
-  });
-
-  const sort = document.getElementById("sort-select")?.value;
-  if (sort === "az") visible.sort((a,b) => a.name.localeCompare(b.name));
-
-  productGrid.innerHTML = visible.map(product => {
-    const productPrice = product.price ?? CONFIG.price;
-    return `
-      <article class="product-card">
-        <div class="product-image" data-product="${product.id}" tabindex="0" role="button" aria-label="View ${product.name} jersey">
-          <span class="product-tag">PLAYER VERSION</span>
-          ${productImageMarkup(product)}
-        </div>
-        <div class="product-info">
-          <div class="product-title-row"><h3 class="product-title">${product.name}</h3></div>
-          <p class="product-category">${product.category.toUpperCase()} / AUTHENTIC PLAYER VERSION</p>
-          <div class="product-price">${CONFIG.currency}${productPrice.toLocaleString("en-IN")}</div>
-          <button class="product-order" type="button" data-product="${product.id}">VIEW & ORDER <span>↗</span></button>
-        </div>
-      </article>
-    `;
-  }).join("");
-
-  noResults.hidden = visible.length !== 0;
-  attachImageFallbacks();
-}
-
-function openProduct(productId) {
-  activeProduct = products.find(product => product.id === Number(productId));
-  if (!activeProduct) return;
-  selectedSize = "";
-  sizeError.textContent = "";
-  document.getElementById("modal-title").textContent = activeProduct.name;
-  document.getElementById("modal-image").innerHTML = productImageMarkup(activeProduct);
-  attachImageFallbacks();
-  document.querySelectorAll("#size-options button").forEach(button => button.classList.remove("selected"));
-  modal.classList.add("open");
-  modal.setAttribute("aria-hidden","false");
-  document.body.classList.add("modal-open");
-  document.getElementById("modal-close").focus();
-}
-
-function closeProduct() {
-  modal.classList.remove("open");
-  modal.setAttribute("aria-hidden","true");
-  document.body.classList.remove("modal-open");
-  activeProduct = null;
-}
-
-function whatsappOrder(product, size) {
-  const productPrice = product.price ?? CONFIG.price;
-  const message = [
-    `Hello ${CONFIG.brandName}!`,
-    "",
-    "I'm interested in buying this jersey. Could you please share more information and let me know how to place an order?",
-    "",
-    `Product: ${product.name}`,
-    "Version: Authentic Player Version",
-    `Size: ${size}`,
-    `Price: ${CONFIG.currency}${productPrice.toLocaleString("en-IN")}`,
-    "",
-    "Thank you!"
-  ].join("\n");
-
-  const url = `https://wa.me/${CONFIG.whatsappNumber}?text=${encodeURIComponent(message)}`;
-  window.open(url, "_blank", "noopener,noreferrer");
-}
-
-// Product interactions
-productGrid.addEventListener("click", event => {
-  const trigger = event.target.closest("[data-product]");
-  if (trigger) openProduct(trigger.dataset.product);
-});
-productGrid.addEventListener("keydown", event => {
-  if ((event.key === "Enter" || event.key === " ") && event.target.matches(".product-image[data-product]")) {
-    event.preventDefault();
-    openProduct(event.target.dataset.product);
+/* Dialogs */
+const openDialog = d => { if (d && !d.open) d.showModal(); };
+document.addEventListener('click', e => {
+  const opener = e.target.closest('[data-open]');
+  if (opener) {
+    e.preventDefault();
+    openDialog(document.getElementById(opener.dataset.open));
+    if (opener.dataset.open === 'search') startSearch();
   }
+  if (e.target.closest('[data-size-guide]')) openDialog($('#size-guide'));
+  if (e.target.closest('[data-close]') || (e.target.matches('dialog') && !e.target.matches('#filters'))) e.target.closest('dialog')?.close();
 });
 
-document.querySelectorAll(".filter-button").forEach(button => {
-  button.addEventListener("click", () => {
-    activeFilter = button.dataset.filter;
-    document.querySelectorAll(".filter-button").forEach(item => item.classList.toggle("active", item === button));
-    renderProducts();
-  });
-});
-
-document.getElementById("sort-select").addEventListener("change", renderProducts);
-searchInput.addEventListener("input", renderProducts);
-document.querySelectorAll("[data-category-link]").forEach(link => {
-  link.addEventListener("click", () => {
-    activeFilter = link.dataset.categoryLink;
-    document.querySelectorAll(".filter-button").forEach(button => button.classList.toggle("active", button.dataset.filter === activeFilter));
-    renderProducts();
-  });
-});
-
-document.getElementById("size-options").addEventListener("click", event => {
-  const button = event.target.closest("[data-size]");
-  if (!button) return;
-  selectedSize = button.dataset.size;
-  sizeError.textContent = "";
-  document.querySelectorAll("#size-options button").forEach(item => item.classList.toggle("selected", item === button));
-});
-
-document.getElementById("modal-order").addEventListener("click", () => {
-  if (!activeProduct) return;
-  if (!selectedSize) {
-    sizeError.textContent = "Please select a size to continue.";
+/* Search */
+const input = $('#q'), results = $('[data-search-results]'), status = $('[data-search-status]'), teamChips = $('[data-search-teams]');
+function startSearch() { input.focus(); catalog().catch(() => {}); renderSearch(); }
+async function renderSearch() {
+  const q = input.value.trim();
+  teamChips.hidden = Boolean(q);
+  if (!q) { results.innerHTML = ''; status.textContent = ''; return; }
+  let data;
+  try { data = await catalog(); } catch {
+    results.innerHTML = '';
+    status.textContent = 'Suggestions couldn’t load. Press Enter to search anyway.';
     return;
   }
-  whatsappOrder(activeProduct, selectedSize);
+  if (input.value.trim() !== q) return;
+  const found = searchItems(data.products, q);
+  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + (p.photo ? '<img src="' + root + p.photo.base + '-400.webp" alt="" width="64" height="80" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
+    (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '') +
+    (found.length ? '' : '<li><a class="all" target="_blank" rel="noopener" href="' + esc(waLink(data.store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: " + q)) + '">Ask us to find it on WhatsApp</a></li>');
+  teamChips.hidden = Boolean(found.length);
+  status.textContent = found.length ? found.length + (found.length === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
+}
+input.addEventListener('input', renderSearch);
+$('#search').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  const stops = [input, ...$$('a', results)], i = stops.indexOf(document.activeElement);
+  const next = stops[i + (e.key === 'ArrowDown' ? 1 : -1)];
+  if (i > -1 && next) { e.preventDefault(); next.focus(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === '/' && !e.target.matches('input,textarea,select') && !$('dialog[open]')) { e.preventDefault(); openDialog($('#search')); startSearch(); }
 });
 
-document.getElementById("modal-close").addEventListener("click", closeProduct);
-modal.addEventListener("click", event => {
-  if (event.target.matches("[data-close-modal]")) closeProduct();
-});
-document.addEventListener("keydown", event => {
-  if (event.key === "Escape" && modal.classList.contains("open")) closeProduct();
-});
-
-// Mobile menu
-const menuToggle = document.getElementById("menu-toggle");
-const mobileNav = document.getElementById("mobile-nav");
-menuToggle.addEventListener("click", () => {
-  const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
-  menuToggle.setAttribute("aria-expanded", String(!isOpen));
-  mobileNav.classList.toggle("open", !isOpen);
-});
-mobileNav.querySelectorAll("a").forEach(link => link.addEventListener("click", () => {
-  mobileNav.classList.remove("open");
-  menuToggle.setAttribute("aria-expanded","false");
-}));
-
-// Search panel
-const searchPanel = document.getElementById("search-panel");
-document.getElementById("search-toggle").addEventListener("click", () => {
-  searchPanel.classList.toggle("open");
-  if (searchPanel.classList.contains("open")) searchInput.focus();
-});
-document.getElementById("search-close").addEventListener("click", () => searchPanel.classList.remove("open"));
-
-// Sticky header and reveal animations
-const header = document.querySelector(".site-header");
-window.addEventListener("scroll", () => header.classList.toggle("scrolled", window.scrollY > 20), {passive:true});
-
-const tiltElements = document.querySelectorAll(".hero-image-wrap, .category-card, .product-card, .detail-visual");
-tiltElements.forEach(element => {
-  element.addEventListener("pointermove", event => {
-    const rect = element.getBoundingClientRect();
-    const x = (event.clientX - rect.left) / rect.width - 0.5;
-    const y = (event.clientY - rect.top) / rect.height - 0.5;
-    const rotateY = x * 10;
-    const rotateX = y * -10;
-    element.style.transform = `perspective(1100px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) translateY(-4px)`;
+/* Order form */
+const setError = (form, key, text) => {
+  const el = $('[data-error="' + key + '"]', form);
+  if (el) el.textContent = text;
+  const field = form.elements[key];
+  if (field instanceof Element) text ? field.setAttribute('aria-invalid', 'true') : field.removeAttribute('aria-invalid');
+  if (key === 'size') $('.sizes', form)?.classList.toggle('bad', Boolean(text));
+};
+function readOrder(form, product, store) {
+  const size = form.elements.size.value || '', raw = form.elements.quantity.value.trim(), quantity = Number(raw), pincode = form.elements.pincode.value.trim();
+  const errors = {};
+  if (!size) errors.size = 'Select a size to continue.';
+  if (!raw || !Number.isInteger(quantity) || quantity < 1 || quantity > store.maxQuantity) errors.quantity = 'Enter a quantity from 1 to ' + store.maxQuantity + '.';
+  if (pincode && !/^[1-9]\d{5}$/.test(pincode)) errors.pincode = 'Enter a 6-digit PIN code, or leave it empty.';
+  return { errors, order: { product, size, quantity, name: form.elements.name.value.trim(), pincode } };
+}
+export function bindOrder(form, product, store) {
+  const button = $('[data-order-now]', form), sent = $('[data-sent]', form), qty = form.elements.quantity;
+  const plainLink = button.href;
+  const update = () => {
+    const { errors, order } = readOrder(form, product, store);
+    button.href = Object.keys(errors).length ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
+    $('[data-total]', form).textContent = !errors.quantity && order.quantity > 1 ? money(product.price * order.quantity) : '';
+    $$('[data-step]', form).forEach(b => { b.disabled = b.dataset.step < 0 ? qty.value <= 1 : qty.value >= store.maxQuantity; });
+    form.dispatchEvent(new CustomEvent('orderchange', { detail: order }));
+    return { errors, order };
+  };
+  form.addEventListener('input', e => { const { errors } = update(); if (!errors[e.target.name] || e.target.name === 'quantity') setError(form, e.target.name, errors[e.target.name] || ''); sent.hidden = true; });
+  form.addEventListener('change', e => { const { errors } = update(); setError(form, e.target.name, errors[e.target.name] || ''); });
+  form.addEventListener('submit', e => { e.preventDefault(); button.click(); });
+  form.addEventListener('click', async e => {
+    const step = e.target.closest('[data-step]');
+    if (step) { qty.value = Math.min(store.maxQuantity, Math.max(1, (parseInt(qty.value, 10) || 0) + Number(step.dataset.step))); qty.dispatchEvent(new Event('input', { bubbles: true })); }
+    const copy = e.target.closest('[data-copy]');
+    if (copy) {
+      try { await navigator.clipboard.writeText(orderMessage(readOrder(form, product, store).order)); copy.textContent = 'copied'; } catch { copy.textContent = 'couldn’t copy'; }
+      setTimeout(() => { copy.textContent = 'copy the message'; }, 2500);
+    }
   });
-
-  element.addEventListener("pointerleave", () => {
-    element.style.transform = "";
+  button.addEventListener('click', e => {
+    const { errors } = update();
+    ['size', 'quantity', 'pincode'].forEach(k => setError(form, k, errors[k] || ''));
+    const first = Object.keys(errors)[0];
+    if (first) {
+      e.preventDefault();
+      if (first === 'pincode') $('.extra', form).open = true;
+      const target = first === 'size' ? $('input[name=size]:not(:disabled)', form) : form.elements[first];
+      target?.focus({ preventScroll: true });
+      (first === 'size' ? $('.sizes', form) : target)?.scrollIntoView({ block: 'center' });
+      return;
+    }
+    $('[data-sent-link]', form).href = button.href;
+    sent.hidden = false;
   });
-});
-
-if ("IntersectionObserver" in window) {
-  const observer = new IntersectionObserver(entries => {
-    entries.forEach(entry => {
-      if (entry.isIntersecting) {
-        entry.target.classList.add("visible");
-        observer.unobserve(entry.target);
-      }
-    });
-  }, {threshold:0.12});
-  document.querySelectorAll(".reveal").forEach(element => observer.observe(element));
-} else {
-  document.querySelectorAll(".reveal").forEach(element => element.classList.add("visible"));
+  update();
 }
 
-// Initial render
-renderProducts();
+/* Product page */
+const pageForm = $('.buy [data-order]');
+if (pageForm) {
+  const { product, store } = JSON.parse($('#product').textContent);
+  bindOrder(pageForm, product, store);
+
+  const bar = $('[data-sticky]'), order = $('[data-order-now]', pageForm);
+  new IntersectionObserver(([e]) => { const show = !e.isIntersecting; bar.classList.toggle('on', show); bar.inert = !show; }).observe(order);
+  pageForm.addEventListener('orderchange', e => { $('[data-sticky-size]').textContent = e.detail.size ? 'Size ' + e.detail.size + (e.detail.quantity > 1 ? ', ' + e.detail.quantity + ' jerseys' : '') : 'Select a size'; });
+  $('[data-sticky-order]').addEventListener('click', () => order.click());
+}
+$$('[data-zoom]').forEach(b => b.addEventListener('click', () => {
+  const box = $('#zoom');
+  $('img', box).src = b.dataset.zoom;
+  openDialog(box);
+}));
+$('#zoom .zoom-scroll')?.addEventListener('click', e => {
+  const box = e.currentTarget, r = box.firstElementChild.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+  if (box.classList.toggle('in')) { box.scrollLeft = x * box.scrollWidth - box.clientWidth / 2; box.scrollTop = y * box.scrollHeight - box.clientHeight / 2; }
+});
+
+/* Back to results keeps the filters, search and scroll position of the list you came from */
+const back = $('[data-back]');
+if (back && document.referrer) {
+  const last = sessionStorage.getItem('last-list');
+  if (last && last.split('#')[0] === document.referrer.split('#')[0]) {
+    back.href = last;
+    back.hidden = false;
+    back.addEventListener('click', e => { if (history.length > 1 && !e.metaKey && !e.ctrlKey) { e.preventDefault(); history.back(); } });
+  }
+}
+
+/* Quick order */
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-quick]');
+  if (!b) return;
+  b.setAttribute('aria-busy', 'true');
+  try {
+    const { products, store } = await catalog();
+    const p = products.find(x => x.id === Number(b.dataset.quick));
+    if (!p || p.soldOut) throw new Error('open the page instead');
+    const w = p.photo && (p.photo.widths.find(x => x >= 800) || p.photo.widths.at(-1));
+    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '') + '</p>' + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
+    bindOrder($('#quick form'), p, store);
+    openDialog($('#quick'));
+  } catch { location.href = b.dataset.href; }
+  b.removeAttribute('aria-busy');
+});
+
+/* Size guide: sends real measurements to the store */
+$('[data-fit]').addEventListener('submit', e => {
+  e.preventDefault();
+  const form = e.target, get = k => ({ v: form.elements[k].value, ok: form.elements[k].value !== '' && form.elements[k].checkValidity() });
+  const chest = get('chest'), length = get('hem');
+  setError(form, 'chest', chest.ok ? '' : 'Enter the chest width in cm, from 30 to 90.');
+  setError(form, 'hem', length.ok ? '' : 'Enter the length in cm, from 40 to 110.');
+  if (!chest.ok || !length.ok) return form.elements[chest.ok ? 'hem' : 'chest'].focus();
+  const name = $('.buy h1')?.textContent || ($('#quick').open && $('#quick-title')?.textContent);
+  const number = new URL($('.top-actions a[target]').href).pathname.slice(1);
+  window.open(waLink(number, 'Hi! Which size should I order?\n' + (name ? '\nProduct: ' + name : '') + '\nA shirt that fits me measures:\nChest, armpit to armpit: ' + chest.v + ' cm\nLength, collar to hem: ' + length.v + ' cm'), '_blank', 'noopener');
+});
+
+/* Home: hovering a team shows its jersey */
+$$('[data-team-photo]').forEach(a => ['pointerenter', 'focus'].forEach(type => a.addEventListener(type, () => $$('[data-photo]').forEach(d => d.classList.toggle('on', d.dataset.photo === a.dataset.teamPhoto)))));

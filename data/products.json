@@ -1,0 +1,312 @@
+[
+  {
+    "id": 1,
+    "slug": "manchester-united-26-27",
+    "name": "Manchester United 26/27",
+    "team": "Manchester United",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red",
+    "images": [
+      "jersey imags/manu.jpg"
+    ],
+    "look": "Red shirt with a polo collar, black and white trim at the collar and cuffs, and white stripes along the shoulders. Snapdragon across the chest."
+  },
+  {
+    "id": 2,
+    "slug": "fc-barcelona-26-27",
+    "name": "FC Barcelona 26/27",
+    "team": "FC Barcelona",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Blue and red",
+    "images": [
+      "jersey imags/barca.jpg"
+    ],
+    "look": "Blue and deep red vertical stripes that blend into each other, with a navy collar and cuffs. Yellow Spotify roundel at the centre."
+  },
+  {
+    "id": 3,
+    "slug": "real-madrid-26-27",
+    "name": "Real Madrid 26/27",
+    "team": "Real Madrid",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "White",
+    "images": [
+      "jersey imags/realmadrid.jpg"
+    ],
+    "look": "White shirt with dark green collar and cuffs and pink piping at the shoulders. Emirates Fly Better across the chest."
+  },
+  {
+    "id": 4,
+    "slug": "manchester-city-26-27",
+    "name": "Manchester City 26/27",
+    "team": "Manchester City",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Sky blue",
+    "images": [
+      "jersey imags/mancity.jpg"
+    ],
+    "look": "Sky blue shirt with a white collar and white side panels. Etihad Airways across the chest."
+  },
+  {
+    "id": 5,
+    "slug": "liverpool-26-27",
+    "name": "Liverpool 26/27",
+    "team": "Liverpool",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red",
+    "images": [
+      "jersey imags/liverpool.jpg"
+    ],
+    "look": "Deep red shirt with an all-over pattern of fine white lines and white stripes along the shoulders. Standard Chartered on the chest."
+  },
+  {
+    "id": 6,
+    "slug": "inter-milan-26-27",
+    "name": "Inter Milan 26/27",
+    "team": "Inter Milan",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Blue and black",
+    "images": [
+      "jersey imags/inter.jpg"
+    ],
+    "look": "Blue and black vertical stripes with a dark polo collar. Betsson Sport and the swoosh in gold."
+  },
+  {
+    "id": 7,
+    "slug": "arsenal-26-27",
+    "name": "Arsenal 26/27",
+    "team": "Arsenal",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red",
+    "images": [
+      "jersey imags/arsenal.jpg"
+    ],
+    "look": "Red body with white sleeves, red cuffs and three stripes along the shoulders. Emirates Fly Better across the chest."
+  },
+  {
+    "id": 8,
+    "slug": "bayern-munich-26-27",
+    "name": "Bayern Munich 26/27",
+    "team": "Bayern Munich",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red",
+    "images": [
+      "jersey imags/bayern.jpg"
+    ],
+    "look": "Red shirt with fine vertical pinstripes, a white collar line and white stripes along the shoulders. White T across the chest."
+  },
+  {
+    "id": 9,
+    "slug": "ac-milan-26-27",
+    "name": "AC Milan 26/27",
+    "team": "AC Milan",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red and black",
+    "images": [
+      "jersey imags/acmilan.jpg"
+    ],
+    "look": "Red and black vertical stripes with black sleeves edged in red. Emirates Fly Better in white across the chest."
+  },
+  {
+    "id": 10,
+    "slug": "india-test",
+    "name": "India Test",
+    "team": "India",
+    "category": "Cricket",
+    "season": "",
+    "kit": "",
+    "colour": "White",
+    "images": [
+      "jersey imags/teaminidatest.jpg"
+    ],
+    "look": "Off-white Test shirt with a buttoned collar and navy piping. Dream11 in navy across the chest."
+  },
+  {
+    "id": 11,
+    "slug": "india-t20",
+    "name": "India T20",
+    "team": "India",
+    "category": "Cricket",
+    "season": "",
+    "kit": "",
+    "colour": "Blue",
+    "images": [
+      "jersey imags/teaminidat20.jpg"
+    ],
+    "look": "Blue shirt with darker vertical stripes, orange side panels and a tricolour V-neck. Apollo Tyres above INDIA in orange."
+  },
+  {
+    "id": 12,
+    "slug": "india-odi",
+    "name": "India ODI",
+    "team": "India",
+    "category": "Cricket",
+    "season": "",
+    "kit": "",
+    "colour": "Blue",
+    "images": [
+      "jersey imags/teamindiaodi.jpg"
+    ],
+    "look": "Bright blue shirt with a polo collar and tricolour shoulders. Apollo Tyres above INDIA in orange."
+  },
+  {
+    "id": 13,
+    "slug": "real-madrid-away-26-27",
+    "name": "Real Madrid Away 26/27",
+    "team": "Real Madrid",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "Green",
+    "images": [
+      "jersey imags/realmadridaway.jpg"
+    ],
+    "look": "Dark green shirt with a fine tonal texture and white trim at the neck. Emirates Fly Better in white across the chest."
+  },
+  {
+    "id": 14,
+    "slug": "fc-barcelona-away-26-27",
+    "name": "FC Barcelona Away 26/27",
+    "team": "FC Barcelona",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "Black and purple",
+    "images": [
+      "jersey imags/barcaaway.jpg"
+    ],
+    "look": "Black shirt fading to purple at the hem. Yellow Spotify roundel at the centre."
+  },
+  {
+    "id": 15,
+    "slug": "bayern-munich-away-26-27",
+    "name": "Bayern Munich Away 26/27",
+    "team": "Bayern Munich",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "White",
+    "images": [
+      "jersey imags/bayernaway.jpg"
+    ],
+    "look": "White shirt with navy and red trim at the collar and cuffs. Navy T across the chest."
+  },
+  {
+    "id": 16,
+    "slug": "ac-milan-away-26-27",
+    "name": "AC Milan Away 26/27",
+    "team": "AC Milan",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "White",
+    "images": [
+      "jersey imags/acmilanaway.jpg"
+    ],
+    "look": "White shirt with a pale tonal pattern and red and black trim at the collar and cuffs. Emirates Fly Better in black."
+  },
+  {
+    "id": 17,
+    "slug": "arsenal-away-26-27",
+    "name": "Arsenal Away 26/27",
+    "team": "Arsenal",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "Navy",
+    "images": [
+      "jersey imags/arsenalaway.jpg"
+    ],
+    "look": "Navy shirt with a fine broken-line texture, a red collar and yellow details. Emirates Fly Better in yellow."
+  },
+  {
+    "id": 18,
+    "slug": "atletico-madrid-26-27",
+    "name": "Atletico Madrid 26/27",
+    "team": "Atletico Madrid",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "",
+    "colour": "Red and white",
+    "images": [
+      "jersey imags/atleticomadrid.jpg"
+    ],
+    "look": "Red and white vertical stripes with a navy collar and cuffs. Riyadh Air in a navy panel on the chest."
+  },
+  {
+    "id": 19,
+    "slug": "chelsea-home-26-27",
+    "name": "Chelsea Home 26/27",
+    "team": "Chelsea",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Home",
+    "colour": "Blue",
+    "images": [
+      "jersey imags/chelseahome.jpg"
+    ],
+    "look": "Royal blue shirt with a polo collar and fine yellow piping. Swoosh and lion crest in yellow."
+  },
+  {
+    "id": 20,
+    "slug": "chelsea-away-26-27",
+    "name": "Chelsea Away 26/27",
+    "team": "Chelsea",
+    "category": "Football",
+    "season": "26/27",
+    "kit": "Away",
+    "colour": "Black",
+    "images": [
+      "jersey imags/chelseaaway.jpg"
+    ],
+    "look": "Black shirt with patterned yellow trim at the collar and cuffs and yellow piping down the sides. Lion crest in yellow."
+  },
+  {
+    "id": 21,
+    "slug": "adidas-mercedes-amg-petronas-black",
+    "name": "Adidas Mercedes AMG Petronas - Black",
+    "team": "Mercedes AMG Petronas",
+    "category": "Formula 1",
+    "season": "",
+    "kit": "",
+    "colour": "Black",
+    "price": 1999,
+    "images": [
+      "jersey imags/mercedesamg.jpg"
+    ],
+    "look": "Black V-neck shirt with white and teal trim, white shoulder stripes and team partner logos across the chest."
+  },
+  {
+    "id": 22,
+    "slug": "adidas-mercedes-amg-petronas-white",
+    "name": "Adidas Mercedes AMG Petronas - White",
+    "team": "Mercedes AMG Petronas",
+    "category": "Formula 1",
+    "season": "",
+    "kit": "",
+    "colour": "White",
+    "price": 1999,
+    "images": [
+      "jersey imags/mercedespetronaswhite.jpg"
+    ],
+    "look": "White V-neck shirt with black and teal trim, black shoulder stripes and team partner logos across the chest."
+  }
+]

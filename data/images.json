@@ -1,0 +1,248 @@
+{
+  "jersey imags/manu.jpg": {
+    "hash": "91a65572188a236706589cbc9e259827",
+    "base": "assets/products/manchester-united-26-27",
+    "width": 1536,
+    "height": 2048,
+    "widths": [
+      400,
+      800,
+      1200,
+      1536
+    ]
+  },
+  "jersey imags/barca.jpg": {
+    "hash": "07182021ff9b7a16d7989c0f15389b4f",
+    "base": "assets/products/fc-barcelona-26-27",
+    "width": 3750,
+    "height": 5000,
+    "widths": [
+      400,
+      800,
+      1200,
+      1600
+    ]
+  },
+  "jersey imags/realmadrid.jpg": {
+    "hash": "92ec6ff6831b98ef948e961a66053b43",
+    "base": "assets/products/real-madrid-26-27",
+    "width": 1000,
+    "height": 1000,
+    "widths": [
+      400,
+      800,
+      1000
+    ]
+  },
+  "jersey imags/mancity.jpg": {
+    "hash": "c30a0dfebe8a8cdc572e69d590e005d9",
+    "base": "assets/products/manchester-city-26-27",
+    "width": 533,
+    "height": 666,
+    "widths": [
+      400,
+      533
+    ]
+  },
+  "jersey imags/liverpool.jpg": {
+    "hash": "c2e2d0cbd5514943fb63ddb60479489c",
+    "base": "assets/products/liverpool-26-27",
+    "width": 1305,
+    "height": 1740,
+    "widths": [
+      400,
+      800,
+      1200,
+      1305
+    ]
+  },
+  "jersey imags/inter.jpg": {
+    "hash": "e0e27ce628fbdecba5f9f8d13ec83619",
+    "base": "assets/products/inter-milan-26-27",
+    "width": 1086,
+    "height": 1448,
+    "widths": [
+      400,
+      800,
+      1086
+    ]
+  },
+  "jersey imags/arsenal.jpg": {
+    "hash": "d948d3d10567508392de3154e67698e6",
+    "base": "assets/products/arsenal-26-27",
+    "width": 1122,
+    "height": 1402,
+    "widths": [
+      400,
+      800,
+      1122
+    ]
+  },
+  "jersey imags/bayern.jpg": {
+    "hash": "fa56a6e27ba614043cbd7a619813cd6f",
+    "base": "assets/products/bayern-munich-26-27",
+    "width": 1536,
+    "height": 2048,
+    "widths": [
+      400,
+      800,
+      1200,
+      1536
+    ]
+  },
+  "jersey imags/acmilan.jpg": {
+    "hash": "73d35e54838a274d83ee9e33cb0cb749",
+    "base": "assets/products/ac-milan-26-27",
+    "width": 1086,
+    "height": 1448,
+    "widths": [
+      400,
+      800,
+      1086
+    ]
+  },
+  "jersey imags/teaminidatest.jpg": {
+    "hash": "9a36008bc75fb85d5ce81b713cb1ab3b",
+    "base": "assets/products/india-test",
+    "width": 2000,
+    "height": 2000,
+    "widths": [
+      400,
+      800,
+      1200,
+      1600
+    ]
+  },
+  "jersey imags/teaminidat20.jpg": {
+    "hash": "03ffe0a4b891e61e16dd6ed1700542ab",
+    "base": "assets/products/india-t20",
+    "width": 1000,
+    "height": 1333,
+    "widths": [
+      400,
+      800,
+      1000
+    ]
+  },
+  "jersey imags/teamindiaodi.jpg": {
+    "hash": "6dc159d89801976ffb6e22e124fa5a43",
+    "base": "assets/products/india-odi",
+    "width": 1000,
+    "height": 1333,
+    "widths": [
+      400,
+      800,
+      1000
+    ]
+  },
+  "jersey imags/realmadridaway.jpg": {
+    "hash": "c392d42d2c7a9a43191a5559185dc7a2",
+    "base": "assets/products/real-madrid-away-26-27",
+    "width": 1230,
+    "height": 1279,
+    "widths": [
+      400,
+      800,
+      1200,
+      1230
+    ]
+  },
+  "jersey imags/barcaaway.jpg": {
+    "hash": "8565b1aeadca941bf5066a47b5d0ffd2",
+    "base": "assets/products/fc-barcelona-away-26-27",
+    "width": 1254,
+    "height": 1254,
+    "widths": [
+      400,
+      800,
+      1200,
+      1254
+    ]
+  },
+  "jersey imags/bayernaway.jpg": {
+    "hash": "8033beda8b47d8267e8ba52158a1ad42",
+    "base": "assets/products/bayern-munich-away-26-27",
+    "width": 1000,
+    "height": 1000,
+    "widths": [
+      400,
+      800,
+      1000
+    ]
+  },
+  "jersey imags/acmilanaway.jpg": {
+    "hash": "3babf8c2a8d4e388544691ba9366b2fe",
+    "base": "assets/products/ac-milan-away-26-27",
+    "width": 1000,
+    "height": 1000,
+    "widths": [
+      400,
+      800,
+      1000
+    ]
+  },
+  "jersey imags/arsenalaway.jpg": {
+    "hash": "4fabfc5051873f7382b6da5430a8077b",
+    "base": "assets/products/arsenal-away-26-27",
+    "width": 800,
+    "height": 800,
+    "widths": [
+      400,
+      800
+    ]
+  },
+  "jersey imags/atleticomadrid.jpg": {
+    "hash": "2d80e676d03d33ce64c666aa81f54df6",
+    "base": "assets/products/atletico-madrid-26-27",
+    "width": 1086,
+    "height": 1448,
+    "widths": [
+      400,
+      800,
+      1086
+    ]
+  },
+  "jersey imags/chelseahome.jpg": {
+    "hash": "ef6bef914d9880bde31cb7352172ea2a",
+    "base": "assets/products/chelsea-home-26-27",
+    "width": 1254,
+    "height": 1254,
+    "widths": [
+      400,
+      800,
+      1200,
+      1254
+    ]
+  },
+  "jersey imags/chelseaaway.jpg": {
+    "hash": "251acd0d71f549049b8c399a926a7787",
+    "base": "assets/products/chelsea-away-26-27",
+    "width": 1122,
+    "height": 1402,
+    "widths": [
+      400,
+      800,
+      1122
+    ]
+  },
+  "jersey imags/mercedesamg.jpg": {
+    "hash": "60a18c27437471f43aa0ecbfd6f340f5",
+    "base": "assets/products/adidas-mercedes-amg-petronas-black",
+    "width": 500,
+    "height": 500,
+    "widths": [
+      400,
+      500
+    ]
+  },
+  "jersey imags/mercedespetronaswhite.jpg": {
+    "hash": "58bdcb8f74c6436cc3c3e0c888fee783",
+    "base": "assets/products/adidas-mercedes-amg-petronas-white",
+    "width": 600,
+    "height": 801,
+    "widths": [
+      400,
+      600
+    ]
+  }
+}

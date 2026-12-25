@@ -1,0 +1,14 @@
+{
+  "name": "relicz99-store",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/images.mjs && node tools/build.mjs",
+    "pages": "node tools/build.mjs",
+    "images": "node tools/images.mjs",
+    "start": "node tools/serve.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.34.0"
+  }
+}
