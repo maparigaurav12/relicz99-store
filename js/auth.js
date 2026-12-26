@@ -1,14 +1,36 @@
-// Sign-in with Firebase, and calls to the Relicz99 server. Loaded only when data/store.json has auth settings.
+// Sign-in with Firebase, and calls to the Relicz99 server.
+// The settings come from data/store.json when the build put them on the page. When it didn't, they come from GET /api/auth-config,
+// which reads the public Firebase Web config from the deployment's environment variables.
 // The settings come from the page the build made, never from the address bar.
 import { load, save } from './ui.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.1/';
-const config = JSON.parse(document.getElementById('auth').textContent);
+const baked = JSON.parse(document.getElementById('auth')?.textContent || 'null');
+const usable = c => Boolean(c?.firebase?.apiKey && c.firebase.projectId && c.firebase.appId);
+let config = usable(baked) ? baked : null, asking;
+
+// The sign-in settings, or null when sign-in isn't set up. Asked once per page and kept in memory.
+export function authSettings() {
+  if (config) return Promise.resolve(config);
+  asking ||= (async () => {
+    try {
+      const root = document.documentElement.dataset.root || './';
+      const res = await fetch(new URL(root + 'api/auth-config', location.href), { credentials: 'omit', signal: AbortSignal.timeout(10000) });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      if (data?.enabled === true && usable(data)) config = { apiBaseUrl: typeof data.apiBaseUrl === 'string' ? data.apiBaseUrl.replace(/\/+$/, '') : '', firebase: { apiKey: data.firebase.apiKey, authDomain: data.firebase.authDomain || data.firebase.projectId + '.firebaseapp.com', projectId: data.firebase.projectId, appId: data.firebase.appId } };
+    } catch {} // no /api/auth-config here (a plain static server), or offline: sign-in stays off
+    return config;
+  })();
+  return asking;
+}
+export const authEnabled = async () => Boolean(await authSettings());
 
 let ready;
 function firebase() {
   ready ||= Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js')]).then(async ([app, sdk]) => {
-    const auth = sdk.getAuth(app.initializeApp(config.firebase));
+    const settings = await authSettings();
+    if (!settings) throw Object.assign(new Error('Sign-in isn’t set up.'), { code: 'auth/not-configured' });
+    const auth = sdk.getAuth(app.initializeApp(settings.firebase));
     auth.useDeviceLanguage();
     await auth.authStateReady();
     return { sdk, auth };
@@ -91,7 +113,9 @@ export class ApiError extends Error { constructor(status, { code = '', message, 
 export async function api(path, { method = 'GET', body } = {}) {
   const user = await currentUser();
   if (!user) throw new ApiError(401, { code: 'sign_in', message: 'Sign in again to continue.' });
-  const ask = async fresh => fetch(config.apiBaseUrl + path, { method, credentials: 'omit', signal: AbortSignal.timeout(15000), headers: { Authorization: 'Bearer ' + await user.getIdToken(fresh), ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
+  // An empty apiBaseUrl means the API is served from this site itself (Vercel Functions under /api/).
+  const base = (await authSettings())?.apiBaseUrl || '';
+  const ask = async fresh => fetch(base + path, { method, credentials: 'omit', signal: AbortSignal.timeout(15000), headers: { Authorization: 'Bearer ' + await user.getIdToken(fresh), ...(body && { 'Content-Type': 'application/json' }) }, body: body && JSON.stringify(body) });
   let res, data;
   try {
     res = await ask(false);

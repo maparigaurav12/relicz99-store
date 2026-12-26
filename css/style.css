@@ -1128,3 +1128,6 @@ input[aria-invalid]{border-color:var(--red)!important}
 @media (max-width:599px){.collections-grid{grid-template-columns:1fr}}
 @media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -7vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}.skel-sport:first-child .sport-name{height:9vw}}
 @media (prefers-reduced-motion:reduce){.skel-photo,.skel-line,.skel-tab,.skel-shape{background-image:none}}
+
+.skel-buy-price{display:inline-block;width:5.5em;height:.8em;vertical-align:middle}
+.sticky .skel-buy-price{width:4em;background-color:rgb(247 241 228/.16);--skel-hi:rgb(247 241 228/.28)}

@@ -43,4 +43,19 @@ async function draw() {
 $('[data-forget-all]').addEventListener('click', () => { forgetAll(); $('#mine-title').focus(); });
 document.addEventListener('saved', draw);
 draw();
-if ($('#auth')) import('./member.js').catch(() => { $('[data-say=load]').textContent = 'Sign-in couldn’t load. Refresh the page to try again.'; $('[data-load-words]').hidden = true; });
+// Sign-in: shown when the settings are built in, or when /api/auth-config says the deployment has them. Otherwise the "aren't open yet" notice stays.
+const member = $('[data-member]');
+if (member) import('./auth.js').then(async ({ authEnabled }) => {
+  const on = await authEnabled();
+  document.querySelectorAll('[data-auth-intro]').forEach(el => { el.hidden = (el.dataset.authIntro === 'on') !== on; });
+  document.querySelectorAll('[data-auth-word]').forEach(el => { el.hidden = (el.dataset.authWord === 'on') !== on; });
+  if (!on) { member.hidden = true; return; }
+  member.hidden = false;
+  await import('./member.js');
+}).catch(() => {
+  if (member.hidden) return;
+  const say = $('[data-say=load]');
+  if (say) say.textContent = 'Sign-in couldn’t load. Refresh the page to try again.';
+  const words = $('[data-load-words]');
+  if (words) words.hidden = true;
+});

@@ -34,7 +34,10 @@ export function createApp({ db, verify, settings, log = console.error }) {
   }
 
   return async function handle(request) {
-    const origin = request.headers.get('origin'), allowed = origin && originAllowed(origin, settings.allowedOrigins);
+    const origin = request.headers.get('origin');
+    // On Vercel the functions share the site's own address, so a request from the same host is always allowed.
+    const own = settings.sameOrigin && origin && URL.canParse(origin) && new URL(origin).host.replace(/^www\./, '') === (request.headers.get('x-forwarded-host') || request.headers.get('host') || new URL(request.url).host).split(',')[0].trim().replace(/^www\./, '');
+    const allowed = origin && (own || originAllowed(origin, settings.allowedOrigins));
     const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'Origin', ...(allowed && { 'access-control-allow-origin': origin }) };
     if (origin && !allowed) return Response.json({ error: { code: 'origin', message: 'This site can’t use this server.' } }, { status: 403, headers });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });

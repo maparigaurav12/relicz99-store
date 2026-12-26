@@ -30,18 +30,58 @@ export function addToBag({ id, size, quantity }, max = MAX_QUANTITY) {
 /* Codes */
 let coupons = [], couponPromise;
 export const codes = () => loadList('codes').filter(isCode);
+// Codes come from EXEQRA's public "Public Active Coupons" view when the shop is connected to it; otherwise from the built assets/coupons.json.
+const couponView = (() => { try { const c = JSON.parse(document.getElementById('exeqra')?.textContent || 'null'); return c?.baseUrl && c.views?.coupons ? { url: c.baseUrl.replace(/\/+$/, '') + '/api/public/views/' + encodeURIComponent(c.views.coupons) + '/query', token: c.viewToken || '' } : null; } catch { return null; } })();
+const when = v => typeof v === 'string' && v ? v : undefined;
+// One EXEQRA coupon record as the code rules in coupons.js expect it.
+export function exeqraCoupon(record) {
+  const d = record?.data || record || {}, text = v => typeof v === 'string' ? v.trim() : '';
+  const kind = text(d.discount_type).toUpperCase();
+  return {
+    code: normaliseCode(d.code), type: /PERCENT/.test(kind) ? 'percent' : 'fixed', value: Number(d.discount_value) || 0,
+    ...(Number(d.min_order_amount) > 0 && { minCartValue: Number(d.min_order_amount) }),
+    ...(Number(d.max_discount_amount) > 0 && { maxDiscount: Number(d.max_discount_amount) }),
+    ...(when(d.starts_at) && { startsAt: d.starts_at }), ...(when(d.ends_at) && { expiresAt: d.ends_at }),
+    ...(Number(d.usage_limit) > 0 && { maxUses: Number(d.usage_limit) }),
+    ...((d.creator_id || /CREATOR/i.test(text(d.coupon_type))) && { creatorCode: true }),
+    stackable: d.stackable === true, enabled: d.is_active !== false
+  };
+}
+async function fetchCoupons() {
+  if (!couponView) {
+    const r = await fetch(root + 'assets/coupons.json');
+    if (!r.ok) throw new Error(r.status);
+    return r.json();
+  }
+  const all = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(couponView.url, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json', ...(couponView.token && { Authorization: 'Bearer ' + couponView.token }) }, body: JSON.stringify({ page, limit: 50 }) });
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json(), records = Array.isArray(data?.records) ? data.records : [];
+    all.push(...records.map(exeqraCoupon).filter(c => c.code && c.enabled));
+    if (records.length < 50 || (Number.isFinite(data.total) && page * 50 >= data.total)) break;
+  }
+  return all;
+}
 export function loadCoupons() {
-  couponPromise ||= fetch(root + 'assets/coupons.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
+  couponPromise ||= fetchCoupons().then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
   return couponPromise;
 }
 /* Who is signed in. Coupons only count for a signed-in shopper, so until Firebase says who is here, nobody is.
    When sign-in isn't set up (no #auth on the page), nobody can be signed in and coupons stay locked. */
 const authTag = document.getElementById('auth');
 let who = { signedIn: false, userId: '' }, watching;
+// Whether shoppers can sign in at all: built-in settings, or /api/auth-config on the deployment. Unknown until checked.
+let signInOpen = (() => { try { return Boolean(JSON.parse(authTag?.textContent || 'null')?.firebase?.apiKey); } catch { return false; } })();
+let checking;
 export const couponAccess = () => who;
 const OWNER = 'coupon-owner'; // the account that last had coupons unlocked here, so signing out can clear them
 function watchSignIn() {
   if (!authTag) return Promise.resolve();
+  if (!signInOpen) { // settings come from /api/auth-config: find out first, and stay locked if sign-in is off
+    checking ||= import('./auth.js').then(m => m.authEnabled()).catch(() => false).then(on => { signInOpen = on; if (on) { watching = undefined; return watchSignIn(); } showPromoGate(); });
+    return checking;
+  }
   watching ||= import('./auth.js').then(m => new Promise((known, failed) => m.onUser(user => { known();
     const id = user?.uid || '', owner = load(OWNER, '');
     if (id) { if (owner && owner !== id) save('codes', []); save(OWNER, id); } // someone else signed in on this browser
@@ -171,10 +211,10 @@ function showPromoGate() {
   promo.hidden = !open;
   if (open) return;
   const saved = codes();
-  $('[data-promo-gate-text]', gate).textContent = (authTag ? 'Sign in to apply coupon codes.' : 'Sign in to apply coupon codes. Accounts aren’t open yet, so codes can’t be used for now.') +
+  $('[data-promo-gate-text]', gate).textContent = (signInOpen ? 'Sign in to apply coupon codes.' : 'Sign in to apply coupon codes. Accounts aren’t open yet, so codes can’t be used for now.') +
     (saved.length ? ' ' + saved.join(', ') + ' will be here when you sign in.' : '');
   const link = $('[data-promo-sign-in]', gate), here = location.pathname.slice(new URL(root || './', location.href).pathname.length).replace(/index\.html$/, '');
-  link.href = root + 'account/' + (authTag && /^(?:[a-z0-9-]+\/)*$/.test(here) && !here.startsWith('account/') ? '?back=' + encodeURIComponent(here) : '');
+  link.href = root + 'account/' + (signInOpen && /^(?:[a-z0-9-]+\/)*$/.test(here) && !here.startsWith('account/') ? '?back=' + encodeURIComponent(here) : '');
 }
 function setLater() {
   const contact = later.elements.contact.value.trim();

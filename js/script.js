@@ -140,7 +140,7 @@ export function bindOrder(form, product, store) {
   const update = () => {
     const { errors, order } = readOrder(form, product, store);
     order.deal = errors.quantity ? undefined : dealFor([{ id: product.id, category: product.category, price: priceOf(product, order.size), quantity: order.quantity }]);
-    button.href = Object.keys(errors).length ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
+    button.href = Object.keys(errors).length || product.awaitingLive || product.priceUnavailable ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
     $('[data-total]', form).textContent = errors.quantity ? '' : order.deal.discount ? order.deal.codes.join(', ') + ': ' + money(order.deal.discount) + ' off. Estimated total ' + money(order.deal.total) : order.quantity > 1 ? order.quantity + ' jerseys, ' + money(priceOf(product, order.size) * order.quantity) : '';
     $$('[data-step]', form).forEach(b => { b.disabled = b.dataset.step < 0 ? qty.value <= 1 : qty.value >= store.maxQuantity; });
     form.dispatchEvent(new CustomEvent('orderchange', { detail: order }));
@@ -159,6 +159,10 @@ export function bindOrder(form, product, store) {
     }
   });
   const check = keys => { // shows what's missing and moves to it. True when nothing is.
+    if (product.awaitingLive || product.priceUnavailable) { // the live EXEQRA price isn't here yet, or couldn't load: never order at a built-in price
+      $('[data-added]', form).innerHTML = '<p>' + (product.awaitingLive ? 'One moment, the current price is still loading.' : 'The current price couldn’t load. Refresh the page to try again.') + '</p>';
+      return false;
+    }
     const { errors } = update();
     keys.forEach(k => setError(form, k, errors[k] || ''));
     const first = keys.find(k => errors[k]);
@@ -307,4 +311,4 @@ for (const type of ['pointerover', 'focusin']) document.addEventListener(type, e
 if (exeqra) import('./live.js').then(m => m.start({ page, bindPageOrder, unbindPageOrder, bindNotify, bindGallery, bindRail })).catch(() => {});
 
 /* Write a review, when sign-in is set up */
-if (page && $('#auth')) import('./review.js').then(m => m.start(page)).catch(() => {});
+if (page && $('#auth') && $('[data-review-write]')) import('./review.js').then(m => m.start(page)).catch(() => {});

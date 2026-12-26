@@ -49,7 +49,7 @@ export async function submit({ db, auth, request, settings }) {
   if (!product?.product_id) throw new HttpError(404, 'no_product', 'We couldn’t find that jersey.');
 
   // Verified means our own records show this shopper got this jersey. Nothing the browser says counts.
-  const bought = (await ordersOf(db, auth.uid)).filter(o => statusOf(o) === 'DELIVERED').flatMap(o => o.items.filter(i => i.product_id === product.product_id).map(item => ({ order: o, item })));
+  const bought = (await ordersOf(db, auth.uid, auth)).filter(o => statusOf(o) === 'DELIVERED').flatMap(o => o.items.filter(i => i.product_id === product.product_id).map(item => ({ order: o, item })));
   const match = bought.find(b => b.item.size === review.purchased_size) || bought[0];
   if (match?.item.size) review.purchased_size = String(match.item.size);
 

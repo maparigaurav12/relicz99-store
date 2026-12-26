@@ -177,6 +177,8 @@ function refreshLooseCards(data) {
 }
 
 function showPageError() {
+  const related = $('[data-related]');
+  if (related) { related.hidden = true; related.removeAttribute('aria-busy'); }
   const spots = [$('[data-grid]'), ...$$('[data-home-collection] [data-collection-grid], [data-home-collection] [data-collection-rail]')].filter(Boolean);
   for (const spot of spots) {
     spot.innerHTML = '';
@@ -204,6 +206,7 @@ export async function hydrate() {
   if ($('[data-picks]')) startPicks(data, tools.bindRail);
   hydrateShared(data);
   refreshLooseCards(data);
+  showRelated(data);
   syncSaved();
   document.dispatchEvent(new CustomEvent('catalog', { detail: data }));
 }
@@ -217,7 +220,9 @@ function showStock(tools, before) {
   $('.stock')?.remove();
   if (!product.soldOut && product.stockStatus) price.insertAdjacentHTML('afterend', '<p class="stock">' + (product.stockStatus === 'low_stock' ? 'Low stock' : 'In stock') + '</p>');
   const sticky = $('[data-sticky] strong');
-  if (sticky) sticky.textContent = money(product.price);
+  if (sticky) { sticky.textContent = money(product.price); sticky.removeAttribute('aria-busy'); }
+  price.removeAttribute('aria-busy');
+  product.awaitingLive = false;
   const ld = $$('script[type="application/ld+json"]').find(s => s.textContent.includes('"@type":"Product"'));
   if (ld) {
     const data = JSON.parse(ld.textContent);
@@ -251,24 +256,26 @@ function showStock(tools, before) {
 }
 
 function showPhotos(record, name, bindGallery) {
-  const gallery = $('.gallery'), own = $$('.shot', gallery), hasPhoto = Boolean($('.shot img', gallery));
-  // The shop's own studio photo stays first. EXEQRA's media for these jerseys are the same studio cutouts and the photo each
-  // page already opens when zoomed, so a photo the gallery already shows or zooms to is not added again.
-  const file = url => { try { return new URL(url, location.href).pathname.split('/').pop(); } catch { return ''; } };
-  const shown = new Set(own.flatMap(s => [s.dataset.zoom, $('img', s)?.getAttribute('src'), ...($('img', s)?.getAttribute('srcset') || '').split(',').map(x => x.trim().split(/\s+/)[0])]).filter(Boolean).map(file));
-  const media = toMedia(record).filter(m => !m.video && !(hasPhoto && m.primary) && !shown.has(file(m.src))).slice(0, 8 - own.length);
-  if (!media.length) return;
-  if (!hasPhoto) own.forEach(s => s.remove());
-  gallery.insertAdjacentHTML('beforeend', media.map(m => '<button type="button" class="shot" data-zoom="' + esc(m.src) + '" data-zoom-alt="' + esc(m.alt || name) + '"><img src="' + esc(m.src) + '" alt="' + esc(m.alt || name + ' jersey') + '" loading="lazy" decoding="async" data-initials="' + esc(initials(name)) + '"></button>').join(''));
-  const shots = $$('.shot', gallery);
-  shots.forEach((s, i) => s.setAttribute('aria-label', 'Zoom photo ' + (i + 1) + ' of ' + shots.length));
-  if (shots.length < 2) return;
-  gallery.classList.add('many', 'strip');
-  Object.assign(gallery.dataset, { gallery: '' });
-  for (const [k, v] of [['tabindex', 0], ['role', 'region'], ['aria-label', 'Photos']]) gallery.setAttribute(k, v);
+  const gallery = $('.gallery');
+  if (!gallery) return;
+  const media = toMedia(record).filter(m => !m.video && m.src);
+  if (!media.length) return; // EXEQRA has no photos for this jersey: keep the ones the page was built with
+  const ordered = [...media.filter(m => m.primary), ...media.filter(m => !m.primary)];
+  gallery.innerHTML = ordered.map((m, i) => '<button type="button" class="shot" data-zoom="' + esc(m.src) + '" data-zoom-alt="' + esc(m.alt || name + ' jersey') + '" aria-label="Zoom photo ' + (i + 1) + ' of ' + ordered.length + '"><img src="' + esc(m.src) + '" alt="' + esc(m.alt || name + ' jersey' + (i ? ', photo ' + (i + 1) : '')) + '"' + (i ? ' loading="lazy"' : '') + ' decoding="async" data-initials="' + esc(initials(name)) + '"></button>').join('');
   $('.thumbs')?.remove();
-  gallery.insertAdjacentHTML('afterend', '<div class="thumbs strip">' + shots.map((s, i) => '<button type="button" data-thumb="' + i + '"' + (i ? '' : ' aria-current="true"') + ' aria-label="Show photo ' + (i + 1) + '"><img src="' + esc(media[i - (hasPhoto ? own.length : 0)]?.thumb || $('img', s)?.src || '') + '" alt=""></button>').join('') + '</div>');
-  bindGallery();
+  const many = ordered.length > 1;
+  gallery.classList.toggle('many', many);
+  gallery.classList.toggle('strip', many);
+  if (many) {
+    Object.assign(gallery.dataset, { gallery: '' });
+    for (const [k, v] of [['tabindex', 0], ['role', 'region'], ['aria-label', 'Photos']]) gallery.setAttribute(k, v);
+    gallery.insertAdjacentHTML('afterend', '<div class="thumbs strip">' + ordered.map((m, i) => '<button type="button" data-thumb="' + i + '"' + (i ? '' : ' aria-current="true"') + ' aria-label="Show photo ' + (i + 1) + '"><img src="' + esc(m.thumb || m.src) + '" alt="" loading="lazy" decoding="async"></button>').join('') + '</div>');
+  } else {
+    delete gallery.dataset.gallery;
+    for (const k of ['tabindex', 'role', 'aria-label']) gallery.removeAttribute(k);
+  }
+  gallery.scrollLeft = 0;
+  bindGallery?.();
 }
 
 /* Reviews: only published ones reach this page, and with none the section stays hidden */
@@ -322,6 +329,10 @@ async function startProduct(tools) {
   try { record = await queryProductDetail(slug); } catch { return; } // the page-wide error state is shown by hydrate()
   const buy = $('.pdp .buy');
   if (!record) { // EXEQRA no longer lists this jersey
+    product.awaitingLive = false;
+    product.soldOut = true;
+    const price = $('.buy-price');
+    if (price) { price.innerHTML = ''; price.removeAttribute('aria-busy'); }
     buy?.querySelector('.order')?.remove();
     if (buy && !buy.querySelector('[data-gone]')) $('.buy-price', buy)?.insertAdjacentHTML('afterend', '<p class="sold-note" data-gone>This jersey isn’t listed right now. <a href="' + root + 'jerseys/">See every jersey</a>.</p>');
     $('[data-sticky]')?.remove();
@@ -343,8 +354,40 @@ async function startProduct(tools) {
 }
 
 
+/* Related jerseys and "More from <team>" on a product page, drawn from the EXEQRA catalogue. */
+function showRelated(data) {
+  const page = tools.page;
+  if (!page) return;
+  const slug = slugOf(page.product.url);
+  const me = data.products.find(p => p.slug === slug);
+  const section = $('[data-related]');
+  if (section) {
+    const pool = data.products.filter(p => p.slug !== slug && p.hasPage !== false);
+    const related = me ? [...pool.filter(p => p.category === me.category && p.team !== me.team), ...pool.filter(p => p.category !== me.category || p.team === me.team)].slice(0, 4) : pool.slice(0, 4);
+    const siblings = me ? data.products.filter(p => p.team && p.team === me.team && p.slug !== slug) : [];
+    $('h2', section).textContent = siblings.length ? 'More jerseys' : 'You might also like';
+    $('.grid', section).innerHTML = related.map(p => cardHTML(p, '(min-width:900px) 25vw, 50vw')).join('');
+    section.hidden = !related.length;
+    section.removeAttribute('aria-busy');
+  }
+  const others = $('[data-others]');
+  if (others) {
+    const siblings = me ? data.products.filter(p => p.team && p.team === me.team && p.slug !== slug && p.hasPage !== false) : [];
+    $('[data-others-title]', others).textContent = me ? 'More from ' + me.team : '';
+    $('div', others).innerHTML = siblings.map(p => '<a href="' + root + p.path + '">' + photo(p, '72px') + '<span>' + esc(p.name) + '<small>' + money(p.price) + '</small></span></a>').join('');
+    others.hidden = !siblings.length;
+  }
+}
+
 export async function start(t) {
   tools = t || {};
   if (tools.page) await startProduct(tools).catch(() => {});
   await hydrate();
+  if (tools.page?.product?.awaitingLive) { // EXEQRA didn't answer: don't leave the price placeholder or let a stale price be ordered
+    tools.page.product.awaitingLive = false;
+    tools.page.product.priceUnavailable = true;
+    $$('.buy-price .skel-buy-price, [data-sticky] .skel-buy-price').forEach(el => el.closest('.buy-price, strong').removeAttribute('aria-busy'));
+    $('.buy-price .skel-buy-price')?.remove();
+    $('[data-sticky] .skel-buy-price')?.remove();
+  }
 }

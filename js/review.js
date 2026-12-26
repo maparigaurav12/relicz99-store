@@ -1,8 +1,17 @@
 // Write a review, on a jersey's page. Firebase loads only once someone presses the button.
 import { $, $$, root, setError } from './ui.js';
-import { api, busy, currentUser, problem } from './auth.js';
+import { api, authEnabled, busy, currentUser, problem } from './auth.js';
 
-export function start({ product }) {
+export async function start({ product }) {
+  if (!(await authEnabled())) return; // sign-in isn't set up, so reviews can't be written; published reviews still show
+  const section = $('[data-reviews]');
+  if (section && !$('[data-review-list] li', section)) {
+    const sum = $('[data-review-sum]', section);
+    if (sum && !sum.children.length) sum.innerHTML = '<p class="review-none">Bought this one? Tell other buyers how it fits and feels.</p>';
+    section.hidden = false;
+  }
+  const write = $('[data-write-auth]');
+  if (write) write.hidden = false;
   const box = $('[data-review-write]'), open = $('[data-write-open]'), form = $('form', box), slug = product.url.split('/').filter(Boolean).pop();
   const state = name => $$('[data-write-state]', box).forEach(el => { el.hidden = el.dataset.writeState !== name; });
   $('[data-write-sign-in]', box).href = root + 'account/?next=' + encodeURIComponent('jerseys/' + slug + '/');

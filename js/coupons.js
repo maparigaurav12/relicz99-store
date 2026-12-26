@@ -22,7 +22,7 @@ export function evaluateCoupon(coupon, items, now = Date.now(), who) {
   const subtotal = eligible.reduce((sum, i) => sum + i.price * i.quantity, 0);
   if (!subtotal) return no(!items.length ? code + ' is saved for your next jersey.' : coupon.productIds?.length ? code + ' doesn’t cover the jerseys in your bag.' : code + ' only covers ' + coupon.categories.join(' and ') + ' jerseys.');
   if (subtotal < (coupon.minCartValue || 0)) return no('Add ' + money(coupon.minCartValue - subtotal) + ' more' + (coupon.categories?.length ? ' of ' + coupon.categories.join(' or ') + ' jerseys' : '') + ' to use ' + code + '.', subtotal);
-  const discount = Math.min(subtotal, coupon.type === 'percent' ? Math.round(subtotal * coupon.value / 100) : coupon.value);
+  const discount = Math.min(subtotal, coupon.maxDiscount > 0 ? coupon.maxDiscount : Infinity, coupon.type === 'percent' ? Math.round(subtotal * coupon.value / 100) : coupon.value);
   // A static site can't know who has ordered before or how often a code was used, so the store checks those.
   const note = coupon.firstOrderOnly ? 'First-order eligibility confirmed on WhatsApp.' : coupon.singleUsePerCustomer ? 'One use per customer, confirmed on WhatsApp.' : coupon.maxUses ? 'Limited uses, confirmed on WhatsApp.' : '';
   return { ok: true, code, discount, eligibleSubtotal: subtotal, message: discount ? code + ' applied' : 'Creator code ' + code + ' added', note };
