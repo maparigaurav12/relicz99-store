@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { beforeEach, describe, test } from 'node:test';
+import http from 'node:http';
+import { after, beforeEach, describe, test } from 'node:test';
 import { createApp } from '../src/app.mjs';
 import { createFirebaseVerifier } from '../src/auth.mjs';
 import { readConfig } from '../src/config.mjs';
@@ -248,4 +249,99 @@ test('runs over real HTTP on Node', async () => {
     assert.equal((await fetch(at + '/api/nope')).status, 404);
     assert.equal((await fetch(at + '/api/health', { method: 'DELETE' })).status, 405);
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+describe('WhatsApp enquiry', () => {
+  const INGEST = 'test-ingest-token';
+  let ingest, ingestServer, realFetch;
+  async function startIngest(status = 200) {
+    ingest = [];
+    ingestServer = http.createServer(async (req, res) => {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      ingest.push({ method: req.method, url: req.url, authorization: req.headers.authorization, type: req.headers['content-type'], body: JSON.parse(Buffer.concat(chunks).toString() || 'null') });
+      res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: status < 300 }));
+    });
+    await new Promise(r => ingestServer.listen(0, '127.0.0.1', r));
+    return 'http://127.0.0.1:' + ingestServer.address().port + '/api/ingest/workflows/wka_test';
+  }
+  const enquiry = (extra = {}) => ({
+    customer_name: 'Customer Name', pincode: '400001', currency: 'INR', subtotal: 1, discount_amount: 0, total_amount: 1, item_count: 99,
+    whatsapp_message: "Hi! I'd like to order these jerseys:", notes: 'Referral Code: ASHA10', source_url: 'https://relicz99.com/jerseys/manchester-united-26-27/',
+    items: [
+      { product_id: 'R99-P001', variant_id: 'R99-P001-M', product_name: 'Manchester United 26/27', sku: 'R99-1-M', size: 'M', color: 'Red', quantity: 1, unit_price: 1199, line_total: 5 },
+      { product_id: 'R99-P002', variant_id: 'R99-P002-L', product_name: 'FC Barcelona 26/27', sku: 'R99-2-L', size: 'L', color: 'Blue', quantity: 2, unit_price: 1199 }
+    ], ...extra
+  });
+  const post = (body, origin = SITE) => call('POST', '/api/whatsapp-enquiry', { token: null, body, origin });
+  beforeEach(async () => { if (ingestServer) { ingestServer.close(); ingestServer.closeAllConnections(); ingestServer = null; } });
+  after(() => { if (ingestServer) { ingestServer.close(); ingestServer.closeAllConnections(); } });
+
+  test('a multi-item bag is forwarded as { data } with the Bearer ingest token, and totals are worked out again', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const r = await post(enquiry({ discount_amount: 100 }));
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.ok, true);
+    assert.match(r.body.order_id, /^ORD-\d{8}-[A-Z2-9]{6}$/);
+    assert.match(r.body.order_number, /^R99-[A-Z2-9]{6}$/);
+    assert.equal(ingest.length, 1);
+    assert.equal(ingest[0].method, 'POST');
+    assert.equal(ingest[0].authorization, 'Bearer ' + INGEST);
+    assert.match(ingest[0].type, /^application\/json/);
+    assert.deepEqual(Object.keys(ingest[0].body), ['data']);
+    const d = ingest[0].body.data;
+    assert.equal(d.order_id, r.body.order_id);
+    assert.equal(d.order_number, r.body.order_number);
+    assert.deepEqual([d.subtotal, d.discount_amount, d.shipping_amount, d.total_amount, d.item_count, d.currency], [3597, 100, 0, 3497, 3, 'INR']);
+    assert.deepEqual(d.items.map(i => [i.order_item_id, i.line_total]), [[d.order_id + '-1', 1199], [d.order_id + '-2', 2398]]);
+    assert.deepEqual(d.items[0], { order_item_id: d.order_id + '-1', product_id: 'R99-P001', variant_id: 'R99-P001-M', product_name: 'Manchester United 26/27', sku: 'R99-1-M', size: 'M', color: 'Red', quantity: 1, unit_price: 1199, line_total: 1199 });
+    assert.deepEqual([d.customer_name, d.pincode, d.notes, d.source_url, d.customer_phone, d.customer_email], ['Customer Name', '400001', 'Referral Code: ASHA10', 'https://relicz99.com/jerseys/manchester-united-26-27/', '', '']);
+    assert.equal(JSON.stringify(r.body).includes(INGEST), false);
+    assert.equal(logs.join(' ').includes(INGEST), false);
+  });
+  test('a single jersey keeps ids the shop supplied, and a discount never exceeds the subtotal', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const r = await post(enquiry({ order_id: 'ORD-20261226-0001', order_number: 'R99-1001', discount_amount: 5000, items: [{ order_item_id: 'ORD-20261226-0001-1', product_id: 'R99-P001', product_name: 'Manchester United 26/27', quantity: 2, unit_price: '1199' }] }));
+    assert.equal(r.status, 200);
+    const d = ingest[0].body.data;
+    assert.deepEqual([d.order_id, d.order_number, d.items[0].order_item_id], ['ORD-20261226-0001', 'R99-1001', 'ORD-20261226-0001-1']);
+    assert.equal('variant_id' in d.items[0], false);
+    assert.deepEqual([d.subtotal, d.discount_amount, d.total_amount, d.item_count], [2398, 2398, 0, 2]);
+  });
+  test('bad requests are refused with 400 and nothing is sent to EXEQRA', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const item = enquiry().items[0];
+    for (const body of [{}, enquiry({ items: [] }), enquiry({ items: 'x' }), enquiry({ items: [{ ...item, product_id: '' }] }), enquiry({ items: [{ ...item, product_name: ' ' }] }),
+      enquiry({ items: [{ ...item, quantity: 0 }] }), enquiry({ items: [{ ...item, quantity: 1.5 }] }), enquiry({ items: [{ ...item, unit_price: -1 }] }), enquiry({ items: [{ ...item, unit_price: 'abc' }] }),
+      enquiry({ items: [{ ...item, unit_price: undefined }] }), enquiry({ discount_amount: -5 }), enquiry({ order_id: 'bad id!' }), enquiry({ items: Array(21).fill(item) })]) {
+      const r = await post(body);
+      assert.equal(r.status, 400, JSON.stringify(body));
+      assert.equal(r.body.error.code, 'invalid');
+    }
+    const notJson = await app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'text/plain' }, body: 'x' }));
+    assert.equal(notJson.status, 415);
+    assert.equal((await call('GET', '/api/whatsapp-enquiry', { token: null })).status, 405);
+    assert.equal(ingest.length, 0);
+  });
+  test('without EXEQRA_INGEST_TOKEN it answers 503 and sends nothing', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const r = await post(enquiry());
+    assert.equal(r.status, 503);
+    assert.equal(r.body.error.code, 'not_configured');
+    assert.equal(ingest.length, 0);
+  });
+  test('when EXEQRA refuses, the shop gets 502 and the token is not revealed', async () => {
+    const url = await startIngest(401);
+    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const r = await post(enquiry());
+    assert.equal(r.status, 502);
+    assert.equal(JSON.stringify(r.body).includes(INGEST), false);
+    assert.equal(logs.join(' ').includes(INGEST), false);
+  });
+  test('other sites still can’t call it', async () => {
+    assert.equal((await post(enquiry(), 'https://evil.example')).status, 403);
+  });
 });

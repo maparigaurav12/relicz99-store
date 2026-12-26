@@ -79,6 +79,30 @@ export async function addLinkCode(code) {
   save('codes', [...codes(), code]);
 }
 
+/* Recording a WhatsApp enquiry in EXEQRA. The browser only talks to our own /api/whatsapp-enquiry, which holds the EXEQRA token.
+   It never waits for, or depends on, the answer: WhatsApp opens exactly as before, and any failure here is ignored. */
+const enquiryEndpoint = () => {
+  let base = '';
+  try { base = JSON.parse(document.getElementById('auth')?.textContent || 'null')?.apiBaseUrl || ''; } catch {}
+  return base ? base.replace(/\/+$/, '') + '/api/whatsapp-enquiry' : '/api/whatsapp-enquiry';
+};
+// EXEQRA's ids when the live catalogue has loaded; otherwise the same ids EXEQRA uses, built from the jersey's number (1 -> R99-P001, R99-P001-M, R99-1-M).
+export function enquiryItem(product, size, quantity) {
+  const product_id = product.productId || 'R99-P' + String(product.id).padStart(3, '0'), v = product.variantsBySize?.[size] || {}, unit_price = priceOf(product, size);
+  return { product_id, variant_id: v.variantId || product_id + '-' + size, product_name: product.name, sku: v.sku || 'R99-' + product.id + '-' + size, size, color: v.color || product.color || '', quantity, unit_price, line_total: unit_price * quantity };
+}
+const dealNotes = deal => deal ? [deal.codes?.length && 'Coupon: ' + deal.codes.join(', '), deal.referral && 'Referral Code: ' + deal.referral, deal.creator && 'Creator Code: ' + deal.creator].filter(Boolean).join('; ') : '';
+export function recordWhatsAppEnquiry({ items, deal, customer_name = '', customer_phone = '', customer_email = '', pincode = '', whatsapp_message = '', notes }) {
+  try {
+    const body = JSON.stringify({
+      customer_name, customer_phone, customer_email, pincode, currency: 'INR',
+      subtotal: deal?.subtotal ?? items.reduce((s, i) => s + i.line_total, 0), discount_amount: deal?.discount || 0, shipping_amount: 0,
+      whatsapp_message, notes: notes ?? dealNotes(deal), source_url: location.href.split('#')[0], items
+    });
+    fetch(enquiryEndpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true, credentials: 'omit' }).catch(() => {});
+  } catch {}
+}
+
 /* Orders opened in WhatsApp, kept for the account page */
 export const enquiries = () => loadList('enquiries').filter(e => e && e.at && Array.isArray(e.items));
 export const noteEnquiry = (items, total) => save('enquiries', [{ at: Date.now(), total, items: items.map(({ id, size, quantity }) => ({ id, size, quantity })) }, ...enquiries()].slice(0, 10));
@@ -194,7 +218,13 @@ $('[data-later-send]').addEventListener('click', e => {
   setError(later, 'contact', problem);
   if (problem) { e.preventDefault(); later.elements.contact.focus(); }
 });
-order.addEventListener('click', () => { noteEnquiry(current.lines, current.deal.total); $('[data-bag-sent]').hidden = false; });
+order.addEventListener('click', () => {
+  noteEnquiry(current.lines, current.deal.total);
+  $('[data-bag-sent]').hidden = false;
+  if (!current?.lines.length) return;
+  const contact = later.elements.contact.value.trim(), email = contact.includes('@');
+  recordWhatsAppEnquiry({ items: current.lines.map(l => enquiryItem(l.product, l.size, l.quantity)), deal: current.deal, customer_email: email ? contact : '', customer_phone: contact && !email ? contact : '', whatsapp_message: decodeURIComponent(new URL(order.href).searchParams.get('text') || '') });
+});
 panel.addEventListener('close', () => { $('[data-bag-sent]').hidden = true; });
 document.addEventListener('saved', () => { syncBag(); });
 addEventListener('storage', () => { if (panel.open) renderBag(); });

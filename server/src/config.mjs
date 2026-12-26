@@ -26,6 +26,7 @@ export function readConfig(env = process.env) {
         reviewMedia: env.EXEQRA_REVIEW_MEDIA_COLLECTION || 'review_media'
       }
     },
+    enquiry: { EXEQRA_INGEST_TOKEN: env.EXEQRA_INGEST_TOKEN || '', EXEQRA_WHATSAPP_WORKFLOW_URL: env.EXEQRA_WHATSAPP_WORKFLOW_URL || '' },
     reviews: { source: env.REVIEW_SOURCE?.trim() || '', mediaHosts: list(env.REVIEW_MEDIA_HOSTS).map(h => h.toLowerCase()) }
   };
 }

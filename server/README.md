@@ -18,9 +18,16 @@ A small server between the shop and EXEQRA's private data. It checks each shoppe
 
 The rest are optional and explained in `.env.example`.
 
+| Setting | What it is |
+| --- | --- |
+| `EXEQRA_INGEST_TOKEN` | The Bearer token for the EXEQRA "Record WhatsApp Enquiry Order" workflow. Secret: keep it on the server or in Vercel's environment variables, never in browser code or `data/store.json`. Without it, enquiries aren't recorded and the shop still opens WhatsApp as usual. |
+| `EXEQRA_WHATSAPP_WORKFLOW_URL` | Optional. Defaults to `https://api.exeqra.com/api/ingest/workflows/wka_ab3b957ff55ad217`. |
+
+On Vercel, the same enquiry address is served by `api/whatsapp-enquiry.js`, so set `EXEQRA_INGEST_TOKEN` (and optionally `EXEQRA_WHATSAPP_WORKFLOW_URL` or `ALLOWED_ORIGINS`) in the Vercel project's environment variables.
+
 ## Addresses
 
-All except health need `Authorization: Bearer <Firebase ID token>`. Errors look like `{"error":{"code","message","fields"}}`.
+All except health and the WhatsApp enquiry need `Authorization: Bearer <Firebase ID token>`. Errors look like `{"error":{"code","message","fields"}}`.
 
 | Address | What it does |
 | --- | --- |
@@ -29,6 +36,7 @@ All except health need `Authorization: Bearer <Firebase ID token>`. Errors look 
 | `GET /api/me/profile` | Their profile. |
 | `PATCH /api/me/profile` | Changes `full_name`, `phone` or `default_shipping_address`. Anything else is ignored. |
 | `GET /api/me/orders` | Their orders, newest first. Empty while EXEQRA has no `orders` collection. |
+| `POST /api/whatsapp-enquiry` | Records a WhatsApp enquiry order in EXEQRA. No sign-in needed. The server checks the items, works out `line_total`, `subtotal`, `item_count`, `discount_amount` and `total_amount` again, fills in `order_id` (`ORD-YYYYMMDD-XXXXXX`), `order_number` (`R99-XXXXXX`) and `order_item_id` when missing, and forwards `{ "data": {...} }` with the ingest token. Answers `503` when `EXEQRA_INGEST_TOKEN` isn't set and `502` when EXEQRA refuses. |
 | `POST /api/reviews` | Saves a review as `PENDING`. `verified_purchase` is true only when EXEQRA has a `DELIVERED` order of theirs with that jersey. One review for each shopper and jersey. |
 
 ## EXEQRA collections

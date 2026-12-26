@@ -5,13 +5,16 @@ import { HttpError, createLimiter, originAllowed } from './http.mjs';
 import * as orders from './routes/orders.mjs';
 import * as profile from './routes/profile.mjs';
 import * as reviews from './routes/reviews.mjs';
+import { recordEnquiry } from './routes/enquiries.mjs';
 
 const ROUTES = {
   '/api/health': { GET: { open: true, run: () => ({ status: 200, body: { ok: true } }) } },
   '/api/me/sync': { POST: { run: profile.sync } },
   '/api/me/profile': { GET: { run: profile.read }, PATCH: { run: profile.edit } },
   '/api/me/orders': { GET: { run: orders.list } },
-  '/api/reviews': { POST: { run: reviews.submit, slow: true } }
+  '/api/reviews': { POST: { run: reviews.submit, slow: true } },
+  // Shoppers order on WhatsApp without signing in, so this one needs no Firebase token. It answers with its own Response.
+  '/api/whatsapp-enquiry': { POST: { open: true, enquiry: true } }
 };
 
 export function createApp({ db, verify, settings, log = console.error }) {
@@ -22,7 +25,8 @@ export function createApp({ db, verify, settings, log = console.error }) {
     if (!route) throw new HttpError(404, 'not_found', 'Not found.');
     const action = route[request.method];
     if (!action) throw new HttpError(405, 'method', 'Not allowed.');
-    if (action.open) return action.run();
+    if (action.enquiry) return recordEnquiry(request, { env: settings.enquiry || process.env });
+    if (action.open) return action.run({ request });
     const auth = await authenticate(request, verify);
     limit(auth.uid);
     if (action.slow) limitWrites(auth.uid);
@@ -35,8 +39,9 @@ export function createApp({ db, verify, settings, log = console.error }) {
     if (origin && !allowed) return Response.json({ error: { code: 'origin', message: 'This site can’t use this server.' } }, { status: 403, headers });
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET, POST, PATCH, OPTIONS', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-max-age': '600' } });
     try {
-      const { status, body } = await answer(request);
-      return Response.json(body, { status, headers });
+      const result = await answer(request);
+      if (result instanceof Response) { for (const [k, v] of Object.entries(headers)) if (!result.headers.has(k)) result.headers.set(k, v); return result; }
+      return Response.json(result.body, { status: result.status, headers });
     } catch (e) {
       if (e instanceof HttpError) return Response.json({ error: { code: e.code, message: e.message, ...(e.fields && { fields: e.fields }) } }, { status: e.status, headers });
       log(e instanceof ExeqraError ? e.message : e); // details stay in the server log

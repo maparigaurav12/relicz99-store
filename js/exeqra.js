@@ -76,7 +76,7 @@ export function queryFacetedProducts({ q, categoryId, selectedSizes = [], sport,
     where: and.length ? { and } : undefined,
     include: {
       product_media: { where: eq('is_active', true), select: ['media_url', 'alt_text', 'is_primary', 'display_order'], sort: byOrder, limit: 3 },
-      product_variants: { ...stockOf, where: eq('is_active', true), select: ['size', 'selling_price', 'available_quantity', 'stock_status'] }
+      product_variants: { ...stockOf, where: eq('is_active', true), select: ['variant_id', 'sku', 'size', 'color', 'selling_price', 'available_quantity', 'stock_status'] }
     },
     select: [...CARD_FIELDS, 'currency', 'sport', 'is_featured', 'is_best_seller', 'display_order'],
     sort: SORTS[sortBy] || [...byOrder, { field: '_createdAt', dir: 'desc' }],
@@ -162,8 +162,12 @@ export function toProduct(record) {
   const sizePrices = Object.fromEntries(variants.filter(v => number(v.selling_price) > 0 && number(v.selling_price) !== price).map(v => [String(v.size), number(v.selling_price)]));
   const lowSizes = soldOut ? [] : sizes.filter(s => sellable(s) && variants.some(v => String(v.size) === s && !out(v) && isLow(v.stock_status)));
   const image = safeURL(d.primary_image_url) || safeURL(children(record, 'product_media').sort(inOrder)[0]?.data.media_url);
+  // EXEQRA's own ids for each size, so a WhatsApp enquiry can be recorded against the real product and variant.
+  const id = v => typeof v === 'string' || typeof v === 'number' ? String(v).trim() : '';
+  const variantsBySize = {};
+  for (const v of variants) { const size = String(v.size); if (!variantsBySize[size] || !variantsBySize[size].variantId) variantsBySize[size] = { variantId: id(v.variant_id), sku: id(v.sku), color: id(v.color) }; }
   return {
-    slug: d.slug, productId: d.product_id, name: d.product_name, sport: d.sport, price, compareAtPrice: compare > price ? compare : undefined, image,
+    slug: d.slug, productId: d.product_id, name: d.product_name, sport: d.sport, ...(id(d.color) ? { color: id(d.color) } : {}), ...(Object.keys(variantsBySize).length ? { variantsBySize } : {}), price, compareAtPrice: compare > price ? compare : undefined, image,
     ...(sizes.length ? { sizes, soldOut, soldOutSizes: soldOut || !soldOutSizes.length ? undefined : soldOutSizes, lowSizes: lowSizes.length ? lowSizes : undefined } : d.stock_status ? { soldOut, soldOutSizes: undefined, lowSizes: undefined } : {}),
     ...(Object.keys(sizePrices).length ? { sizePrices } : {}),
     ...(d.stock_status || sizes.length ? { stockStatus: soldOut ? 'out_of_stock' : isLow(d.stock_status) ? 'low_stock' : /^(IN_STOCK|AVAILABLE)$/i.test(d.stock_status || '') ? 'in_stock' : undefined } : {})

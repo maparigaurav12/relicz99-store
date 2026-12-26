@@ -1,7 +1,7 @@
 import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
 import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML } from './ui.js';
 import { capture } from './attribution.js';
-import { addToBag, addLinkCode, codes, dealFor, loadCoupons, noteEnquiry, renderBag, syncBag } from './cart.js';
+import { addToBag, addLinkCode, codes, dealFor, enquiryItem, loadCoupons, noteEnquiry, recordWhatsAppEnquiry, renderBag, syncBag } from './cart.js';
 import { noteViewed, renderSaved, syncSaved, viewed } from './wishlist.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
@@ -179,6 +179,7 @@ export function bindOrder(form, product, store) {
     if (!check(['size', 'quantity', 'pincode'])) return e.preventDefault();
     const { order } = update();
     noteEnquiry([{ id: product.id, size: order.size, quantity: order.quantity }], order.deal.total);
+    recordWhatsAppEnquiry({ items: [enquiryItem(product, order.size, order.quantity)], deal: order.deal, customer_name: order.name, pincode: order.pincode, whatsapp_message: decodeURIComponent(new URL(button.href).searchParams.get('text') || '') });
     $('[data-sent-link]', form).href = button.href;
     sent.hidden = false;
   });
