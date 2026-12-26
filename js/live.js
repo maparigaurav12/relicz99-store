@@ -72,7 +72,11 @@ function showStock(tools, before) {
 
 function showPhotos(record, name, bindGallery) {
   const gallery = $('.gallery'), own = $$('.shot', gallery), hasPhoto = Boolean($('.shot img', gallery));
-  const media = toMedia(record).filter(m => !m.video && !(hasPhoto && m.primary)).slice(0, 8 - own.length); // the shop's own studio photo stays first
+  // The shop's own studio photo stays first. EXEQRA's media for these jerseys are the same studio cutouts and the photo each
+  // page already opens when zoomed, so a photo the gallery already shows or zooms to is not added again.
+  const file = url => { try { return new URL(url, location.href).pathname.split('/').pop(); } catch { return ''; } };
+  const shown = new Set(own.flatMap(s => [s.dataset.zoom, $('img', s)?.getAttribute('src'), ...($('img', s)?.getAttribute('srcset') || '').split(',').map(x => x.trim().split(/\s+/)[0])]).filter(Boolean).map(file));
+  const media = toMedia(record).filter(m => !m.video && !(hasPhoto && m.primary) && !shown.has(file(m.src))).slice(0, 8 - own.length);
   if (!media.length) return;
   if (!hasPhoto) own.forEach(s => s.remove());
   gallery.insertAdjacentHTML('beforeend', media.map(m => '<button type="button" class="shot" data-zoom="' + esc(m.src) + '" data-zoom-alt="' + esc(m.alt || name) + '"><img src="' + esc(m.src) + '" alt="' + esc(m.alt || name + ' jersey') + '" loading="lazy" decoding="async" data-initials="' + esc(initials(name)) + '"></button>').join(''));

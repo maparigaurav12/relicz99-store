@@ -8,7 +8,9 @@ export function getExeqraConfig() {
   return config;
 }
 export const isExeqraEnabled = (c = getExeqraConfig()) => Boolean(c?.baseUrl);
-const view = name => getExeqraConfig()?.views?.[name] || name;
+// A view left empty in the settings (reviews, until that view is published) is never asked for.
+const view = name => { const views = getExeqraConfig()?.views; return views && name in views ? views[name] || '' : name; };
+export const hasView = name => Boolean(view(name));
 
 /* One request. Answers are kept with their ETag, so asking again costs a 304 when nothing changed. */
 export class ExeqraError extends Error { constructor(message, status = 0) { super(message); this.status = status; } }
@@ -90,7 +92,6 @@ export function queryMerchandisingRail(flag, limit = 12) {
 
 export const queryNavCategories = () => queryPublicView(view('categories'), {
   where: { field: 'parent_category_id', op: 'not_exists' },
-  include: { product_categories_parent_category_id: { where: eq('is_active', true), select: ['category_id', 'category_name', 'slug', 'display_order'], sort: byOrder, limit: 20 } },
   select: ['category_id', 'category_name', 'slug', 'category_image_url', 'display_order'],
   sort: byOrder, limit: 50, includeTotal: false
 });
@@ -127,21 +128,28 @@ export async function queryProductDetail(slug) {
     include: {
       product_variants: { select: ['variant_id', 'sku', 'size', 'color', 'selling_price', 'compare_at_price', 'available_quantity', 'stock_status', 'display_order'], sort: byOrder, limit: 20 },
       product_media: { select: ['media_url', 'media_type', 'thumbnail_url', 'alt_text', 'media_category', 'is_primary', 'display_order'], sort: byOrder, limit: 20 },
-      product_reviews: REVIEWS,
+      ...(hasView('reviews') ? { product_reviews: REVIEWS } : {}), // asking for reviews before that view exists fails the whole product query
       product_category_mappings: { select: ['category_id'], limit: 10 }
     },
     limit: 1
   });
   return r.records[0] || null;
 }
-export const queryMoreReviews = (productId, page) => queryPublicView(view('reviews'), { where: eq('product_id', productId), ...REVIEWS, page }, { retry: true });
+export const queryMoreReviews = (productId, page) => hasView('reviews') ? queryPublicView(view('reviews'), { where: eq('product_id', productId), ...REVIEWS, page }, { retry: true }) : Promise.resolve({ records: [] });
 
 /* From EXEQRA records to the shapes the shop draws ------------------------- */
 const number = v => v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v);
 const children = (record, name) => record.include?.[name]?.records || [];
 const isOut = s => /OUT|UNAVAILABLE|SOLD/i.test(s || ''), isLow = s => /LOW/i.test(s || '');
+// The shop's own photos, as EXEQRA lists them (https://www.relicz99.com/assets/...). They are served from this site instead,
+// so pages keep the built files (and their sizes) rather than loading the same photo again from the live domain.
+const OWN_PHOTO = /^https?:\/\/(?:www\.)?relicz99\.com\/(assets\/products\/[A-Za-z0-9._-]+)$/i;
 export function safeURL(value) { // only real web addresses reach the page
-  try { const u = new URL(value, getExeqraConfig()?.baseUrl); return value && /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
+  if (value && typeof value === 'object') value = value.url; // EXEQRA image fields arrive as { url }
+  if (typeof value !== 'string' || !value) return '';
+  const own = OWN_PHOTO.exec(value);
+  if (own) return (globalThis.document?.documentElement?.dataset.root ?? '') + own[1];
+  try { const u = new URL(value, getExeqraConfig()?.baseUrl); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
 }
 const inOrder = (a, b) => (number(a.data.display_order) ?? 1e6) - (number(b.data.display_order) ?? 1e6);
 

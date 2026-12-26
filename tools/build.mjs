@@ -19,7 +19,7 @@ const SCRIPTS = ['shared', 'ui', 'coupons', 'attribution', 'wishlist', 'cart'], 
 /* EXEQRA live catalogue: off while baseUrl is empty. Pages then carry no setting, and the browser never loads the scripts or calls the server. */
 const exeqra = store.exeqra?.baseUrl ? { ...store.exeqra, baseUrl: store.exeqra.baseUrl.replace(/\/+$/, '') } : null;
 if (exeqra && !/^https:\/\/[^/\s]|^http:\/\/(localhost|127\.0\.0\.1)(:|$)/.test(exeqra.baseUrl)) throw new Error('store.json: exeqra.baseUrl must start with https://');
-if (exeqra && !['products', 'reviews', 'categories', 'collections', 'collectionItems'].every(k => exeqra.views?.[k])) throw new Error('store.json: exeqra.views is missing a view name');
+if (exeqra && !['products', 'categories', 'collections', 'collectionItems'].every(k => exeqra.views?.[k])) throw new Error('store.json: exeqra.views is missing a view name'); // reviews and reviewMedia may be left empty until those views are published
 
 /* Sign-in: off until the server address and the Firebase settings are filled in. Until then no page mentions it and nothing extra is loaded. */
 const firebase = store.auth?.firebase || {};

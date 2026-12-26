@@ -111,18 +111,18 @@
     ]
   },
   "exeqra": {
-    "baseUrl": "",
+    "baseUrl": "https://api.exeqra.com",
     "viewToken": "",
     "views": {
-      "products": "vw_products_public",
-      "variants": "vw_variants_public",
-      "productMedia": "vw_product_media_public",
-      "categories": "vw_categories_public",
-      "categoryMappings": "vw_category_mappings_public",
-      "collections": "vw_collections_public",
-      "collectionItems": "vw_collection_items_public",
-      "reviews": "vw_reviews_public",
-      "reviewMedia": "vw_review_media_public"
+      "products": "vw_94af1a337383c8e5",
+      "variants": "vw_c8c1f06ab453923b",
+      "productMedia": "vw_b4ce462226a142b3",
+      "categories": "vw_1e8adbc9f74d435e",
+      "categoryMappings": "vw_9ae6e6045ab3b223",
+      "collections": "vw_705469398fa624e9",
+      "collectionItems": "vw_1c97d5aca3fe18e2",
+      "reviews": "",
+      "reviewMedia": ""
     }
   },
   "auth": {
