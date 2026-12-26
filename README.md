@@ -18,7 +18,7 @@ Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `fo
 | `id` | Unique number. Higher numbers count as newer in the "Newest added" sort. |
 | `slug` | Page address, such as `arsenal-away-26-27`. Don't change it after publishing, or shared links break. |
 | `name`, `team`, `category` | Required. The category must exist in `data/store.json`. |
-| `season`, `kit`, `colour` | Optional. `season` goes in the WhatsApp message. `kit` and `colour` are filters. Cricket uses `kit` for the format: Test, T20 or ODI. A season filter appears once there is more than one season. |
+| `season`, `kit`, `colour` | Optional. `season` goes in the WhatsApp message. `kit` and `colour` are filters. Cricket uses `kit` for the format: Test, T20 or ODI. A season filter appears once there is more than one season. The team filter gets its own search box from six teams up; it also understands the names in `teamAliases`. |
 | `version` | Optional. Uses `version` from `data/store.json` (Player Version) when missing. Shown on cards and pages, and sent in the WhatsApp message. Use `Fan Version` for a fan jersey, or `""` to show no version. |
 | `price` | Optional. Uses `defaultPrice` from `data/store.json` when missing. |
 | `compareAtPrice` | Optional original price. Shows a strike-through and the discount. |

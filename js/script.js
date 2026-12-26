@@ -72,7 +72,7 @@ if (!calm.matches && 'IntersectionObserver' in window) {
     target.addEventListener('transitionend', () => { target.classList.remove('rise'); target.style.removeProperty('--wait'); }, { once: true });
   }), { rootMargin: '0px 0px -6% 0px' });
   const fold = innerHeight;
-  const parts = $$('.block > .big, .head, .sport, .rail, .grid .card, .built h2, .built-photo, .built-text, .compare-text, .versus-col, .india-text, .india-photos a, .away-text, .teams-list, .how li, .chat, .ask > *').map(el => [el, el.getBoundingClientRect()]);
+  const parts = $$('.block > .big, .head, .sport, .rail, .grid .card, .built h2, .built-photo, .built-text, .compare-text, .versus-col, .india-text, .india-photos a, .away-text, .teams-list, .how li, .slip, .ask > *').map(el => [el, el.getBoundingClientRect()]);
   parts.filter(([, r]) => r.height && r.top > fold).forEach(([el, r]) => {
     el.style.setProperty('--wait', Math.round(r.left / innerWidth * 160) + 'ms');
     el.classList.add('rise', 'below');

@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { esc, money, initials, waLink, orderForm, orderMessage, questionMessage, normalise } from '../js/shared.js';
+import { esc, money, initials, waLink, orderForm, questionMessage, normalise } from '../js/shared.js';
 
 const DATA = process.env.DATA_DIR || 'data', OUT = process.env.OUT_DIR || '.';
 const readJSON = (f, dir = DATA) => JSON.parse(fs.readFileSync(path.join(dir, f)));
@@ -69,6 +69,8 @@ const icon = {
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4Z"/><path class="fill" d="M8.7 8.2c.2-.5.4-.5.7-.5h.5c.2 0 .3.100.4.4l.7 1.6c.1.200.1.4-.1.6l-.5.6c-.2.2-.2.4 0 .600.5.9 1.2 1.6 2.1 2.100.2.100.4.100.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.5.7c.3.100.4.200.4.4 0 .3-.2 1.1-.7 1.5-.5.5-1.200.7-2 .5-1.1-.2-2.4-.9-3.6-2.1-1.3-1.2-2.1-2.6-2.3-3.7-.2-.8 0-1.5.5-2Z"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg>',
+  chevron: '<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>',
+  check: '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="m4.500 12.500 5 5 10-11"/></svg>',
   close: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg>'
 };
 const closeBtn = label => '<button type="button" class="icon" data-close aria-label="' + label + '">' + icon.close + '</button>';
@@ -170,7 +172,8 @@ const add = (file, html, indexed = true) => { pages.push({ file, indexed }); con
   '<section class="teams" id="teams" aria-labelledby="teams-title"><div class="teams-list"><h2 id="teams-title">Find your team</h2><ul>' + teams.map((t, i) => '<li><a href="' + teamHref('', t) + '" data-team-photo="' + i + '">' + esc(t.name) + '</a></li>').join('') + '</ul></div><div class="teams-photo" aria-hidden="true">' + teams.map((t, i) => '<div data-photo="' + i + '"' + (i ? '' : ' class="on"') + '>' + img('', t.items[0], { sizes: '34vw', alt: '' }) + '</div>').join('') + '</div></section>\n' +
 
   '<section class="block how" id="how"><div class="how-text"><h2 class="big">Order in one message</h2><ol><li><h3>Pick a jersey and size</h3><p>Every jersey is listed in sizes ' + sizeRange + '.</p></li><li><h3>Send it on WhatsApp</h3><p>Your order is already typed out. Just press send.</p></li><li><h3>Talk to the store</h3><p>We reply on ' + esc(store.whatsappDisplay) + ' to confirm availability and the details of your order.</p></li></ol><p class="how-price">' + priceLines.map(esc).join('. ') + '.</p></div>' +
-  '<figure class="chat"><figcaption>Your message, typed for you</figcaption><p>' + esc(orderMessage({ product: sample, size: store.sizes[2] || store.sizes[0] })).replace(/\n/g, '<br>') + '</p></figure></section>\n' +
+  '<figure class="slip"><div class="slip-photo">' + img('', sample, { sizes: '(min-width:1000px) 26vw, 45vw', alt: '' }) + '</div><div class="slip-text"><figcaption>Your message, typed for you</figcaption><p class="slip-name">' + esc(sample.name) + '</p><dl>' +
+    [['Size', store.sizes[2] || store.sizes[0]], ['Quantity', 1], ['Price', money(sample.price)], ['Season', sample.season], ['Version', sample.version]].filter(([, v]) => v).map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl><p class="slip-note">The jersey’s link is included, so we know exactly which one you want.</p></div></figure></section>\n' +
 
   '<section class="ask"><div><h2 class="big">Can’t find your jersey?</h2><p>Tell us the team, player or design you want and we’ll help you find it.</p><a class="btn" href="' + esc(waLink(store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: ")) + '" target="_blank" rel="noopener">Ask on WhatsApp' + icon.arrow + '</a></div><a class="ask-social" href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener"><span>Follow us on Instagram</span><strong>' + esc(store.instagramHandle) + '</strong></a></section>';
   add('', shell({ path: '', root: '', title: 'Football, Cricket and F1 Jerseys Online | ' + store.brandName, description: 'Shop Player Version club, India cricket and Mercedes F1 jerseys ' + priceText(products) + '. Sizes ' + sizeRange + '. Choose your jersey and order on WhatsApp.', main,
@@ -193,14 +196,26 @@ function facets(items) { // every listing page gets the same sections in the sam
     ['size', 'Size', tracksSizes ? store.sizes.map(s => [s, items.filter(p => !p.soldOut && !(p.soldOutSizes || []).includes(s)).length]) : []]
   ].filter(([, , v]) => v.length);
 }
+const TEAM_SEARCH_FROM = 6; // a shorter list of teams is quicker to read than to search
+const sortOptions = items => [['', 'Featured'], ['new', 'Newest added'], ...(new Set(items.map(p => p.price)).size > 1 ? [['low', 'Price, low to high'], ['high', 'Price, high to low']] : []), ['az', 'Name, A to Z']];
+const teamTerms = name => normalise([name, ...(store.teamAliases[name] || [])].join(' '));
+function filterGroup([key, label, values]) {
+  const find = key === 'team' && values.length >= TEAM_SEARCH_FROM;
+  return '<details open data-group="' + key + '"><summary>' + label + '<span class="picked" data-picked></span></summary>' +
+    (find ? '<div class="team-find">' + icon.search + '<input type="text" role="searchbox" data-team-find aria-label="Search team" placeholder="Search team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button type="button" class="icon" data-team-clear aria-label="Clear team search" hidden>' + icon.close + '</button></div>' : '') +
+    '<div class="opts opts-' + key + (find ? ' bounded" data-bounded' : '"') + '>' + values.map(([v, n]) => '<label' + (find ? ' data-terms="' + esc(teamTerms(v)) + '"' : '') + '><input type="checkbox" name="' + key + '" value="' + esc(v) + '"><span>' + (key === 'price' ? money(v) : esc(v)) + '</span><small>' + n + '</small></label>').join('') + '</div>' +
+    (find ? '<p class="no-team" role="status" data-no-team></p>' : '') + '</details>';
+}
 function listingPage({ slug, h1, title, description, intro, items, trail, banner }) {
   const root = '../', groups = facets(items);
   const tabs = [['jerseys/', 'All', products.length], ...categories.map(c => [c.slug + '/', c.label, c.items.length])];
   const main = '<div class="list-top"><div class="list-title">' + crumbs(root, trail) + '<h1 class="big">' + esc(h1) + '</h1><p>' + intro + '</p></div>' + (byId(banner) ? '<div class="list-photo" aria-hidden="true">' + img(root, byId(banner), { sizes: '(min-width:700px) 30vw, 50vw', alt: '' }) + '</div>' : '') + '</div>' +
     '<div class="bar"><nav class="tabs strip" aria-label="Sport">' + tabs.map(([href, label, n]) => '<a href="' + root + href + '"' + (href === slug + '/' ? ' aria-current="page"' : '') + '>' + label + ' <span>' + n + '</span></a>').join('') + '</nav>' +
-    '<div class="tools">' + '<button type="button" class="filter-open" data-open="filters">' + icon.filter + 'Filter<span data-filter-count></span></button><label class="sort">' + icon.sort + '<span>Sort</span><select data-sort aria-label="Sort"><option value="">Featured</option><option value="new">Newest added</option>' + (new Set(items.map(p => p.price)).size > 1 ? '<option value="low">Price, low to high</option><option value="high">Price, high to low</option>' : '') + '<option value="az">Name, A to Z</option></select></label></div></div>' +
+    '<div class="tools"><button type="button" class="filter-open" data-open="filters">' + icon.filter + 'Filter<span class="picked" data-filter-count></span></button>' +
+    '<div class="sort" data-sort><button type="button" class="sort-open" id="sort-open" aria-haspopup="listbox" aria-expanded="false" aria-controls="sort-menu" aria-labelledby="sort-label sort-now">' + icon.sort + '<span id="sort-label">Sort</span><strong id="sort-now">Featured</strong>' + icon.chevron + '</button>' +
+    '<ul class="sort-menu" id="sort-menu" role="listbox" tabindex="-1" aria-labelledby="sort-label">' + sortOptions(items).map(([v, label], i) => '<li role="option" id="sort-' + (v || 'featured') + '" data-value="' + v + '" aria-selected="' + !i + '">' + label + icon.check + '</li>').join('') + '</ul></div></div></div>' +
     '<div class="list">' +
-    '<dialog id="filters" class="filters" aria-label="Filters"><div class="filters-head"><h2>Filter</h2>' + closeBtn('Close filters') + '</div><form data-filters>' + groups.map(([key, label, values]) => '<details open><summary>' + label + '</summary><div class="opts opts-' + key + '">' + values.map(([v, n]) => '<label><input type="checkbox" name="' + key + '" value="' + esc(v) + '"><span>' + (key === 'price' ? money(v) : esc(v)) + '</span><small>' + n + '</small></label>').join('') + '</div></details>').join('') + '</form><div class="filters-foot"><button type="button" class="btn btn-line" data-clear>Clear</button><button type="button" class="btn" data-close data-show>Show ' + count(items.length) + '</button></div></dialog>' +
+    '<dialog id="filters" class="filters" aria-label="Filters"><div class="filters-head"><h2>Filter</h2><button type="button" class="link" data-clear data-clear-all hidden>Clear all</button>' + closeBtn('Close filters') + '</div><form data-filters>' + groups.map(filterGroup).join('') + '</form><div class="filters-foot"><button type="button" class="btn btn-line" data-clear data-clear-all hidden>Clear all</button><button type="button" class="btn" data-close data-show>Show ' + count(items.length) + '</button></div></dialog>' +
     '<div class="list-main"><div class="status"><p role="status" data-count>' + count(items.length) + '</p><div class="active strip" data-active></div></div><div class="grid' + (items.length < 3 ? ' pair' : '') + '" data-grid>' + items.map((p, i) => card(root, p, { eager: i < 2 })).join('') + '</div>' +
     '<div class="empty" data-empty hidden><h2>No jerseys match</h2><p data-empty-text></p><div class="ctas"><button type="button" class="btn" data-clear>Show all jerseys</button><a class="btn btn-line" data-empty-ask target="_blank" rel="noopener" href="' + esc(generalChat) + '">Ask us to find it</a></div></div></div></div>';
   add(slug + '/', shell({ path: slug + '/', title, description, main, listing: true, active: slug + '/', jsonld: [crumbLD(trail), itemListLD(h1, items)] }));
