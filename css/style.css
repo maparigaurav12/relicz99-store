@@ -610,7 +610,7 @@ dialog[open]::backdrop{opacity:1}
 .check{visibility:hidden;stroke-width:2.6}
 [aria-selected=true] .check{visibility:visible}
 .list{display:grid;grid-template-columns:256px minmax(0,1fr);gap:clamp(20px,2.4vw,40px);padding:0 var(--edge) var(--section)}
-.filters{position:sticky;top:calc(var(--bar) + 68px);display:block;width:auto;max-width:none;max-height:calc(100vh - var(--bar) - 68px);margin:0 0 0 calc(var(--s3)*-1);align-self:start;overflow:auto;padding:0 0 var(--s4) var(--s3);scrollbar-gutter:stable;background:var(--ivory)}
+.filters{position:sticky;top:calc(var(--bar) + 68px);display:block;width:auto;max-width:none;max-height:calc(100vh - var(--bar) - 68px);margin:0 var(--s2) 0 calc(var(--s3)*-1);align-self:start;overflow:auto;padding:0 var(--s3) var(--s4) var(--s3);scrollbar-gutter:stable;background:var(--ivory)} /* right inset + padding keep the scrollbar off the filter controls and clear of the product grid */
 @media (hover:hover){.filters,.filters form{scrollbar-color:transparent transparent;transition:scrollbar-color .2s}.filters:is(:hover,:focus-within){scrollbar-color:var(--rule) transparent}}
 .filters-foot,.filters-head .icon{display:none}
 .filters-head{display:flex;align-items:center;justify-content:space-between;min-height:54px}
