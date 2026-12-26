@@ -36,7 +36,7 @@ async function draw() {
   };
 
   const wish = saved().map(find).filter(Boolean);
-  $('[data-my-saved]').innerHTML = wish.length ? '<div class="grid four">' + wish.map(p => cardHTML(p, '(min-width:900px) 25vw, 50vw')).join('') + '</div>' : '<p>Nothing saved yet. Press the heart on a jersey to keep it here.</p><a class="link" href="' + root + 'jerseys/">Shop jerseys</a>';
+  $('[data-my-saved]').innerHTML = wish.length ? '<div class="grid four">' + wish.map(p => cardHTML(p, '(min-width:900px) 25vw, 50vw')).join('') + '</div>' : '<div class="hub-empty"><p class="hub-empty-title">Nothing saved yet</p><p>Press the heart on a jersey to keep it here.</p><a class="btn" href="' + root + 'jerseys/">Browse jerseys</a></div>';
   $('[data-forget-all]').hidden = !(wish.length || bag.lines.length || past.length || from);
   syncSaved();
 }
@@ -47,9 +47,9 @@ draw();
 const member = $('[data-member]');
 if (member) import('./auth.js').then(async ({ authEnabled }) => {
   const on = await authEnabled();
-  document.querySelectorAll('[data-auth-intro]').forEach(el => { el.hidden = (el.dataset.authIntro === 'on') !== on; });
+  document.querySelectorAll('[data-auth-intro]').forEach(el => { el.hidden = el.dataset.authIntro === 'on' ? !on : on; }); // the "aren’t open yet" line only if sign-in turns out to be off
   document.querySelectorAll('[data-auth-word]').forEach(el => { el.hidden = (el.dataset.authWord === 'on') !== on; });
-  if (!on) { member.hidden = true; return; }
+  if (!on) { member.hidden = true; document.documentElement.dataset.account = 'off'; return; } // sign-in isn't set up here: keep what this browser saved
   member.hidden = false;
   await import('./member.js');
 }).catch(() => {

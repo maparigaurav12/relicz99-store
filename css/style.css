@@ -1131,3 +1131,134 @@ input[aria-invalid]{border-color:var(--red)!important}
 
 .skel-buy-price{display:inline-block;width:5.5em;height:.8em;vertical-align:middle}
 .sticky .skel-buy-price{width:4em;background-color:rgb(247 241 228/.16);--skel-hi:rgb(247 241 228/.28)}
+
+/* Header account link */
+.top-account{position:relative}
+.top-account[aria-current]{color:var(--gold)}
+.account-dot{display:none;position:absolute;right:9px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px var(--ink)}
+.top-account.is-signed-in .account-dot{display:block}
+
+/* Account hub ---------------------------------------------------------- */
+.hub-kicker{font-size:var(--t-xs);font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-deep)}
+.hub-signin{align-items:start}
+.hub-signin .signin-why>p:not(.hub-kicker){margin-top:var(--s4)}
+.hub-benefits{display:grid;gap:var(--s3);margin-top:var(--s6);max-width:46ch}
+.hub-benefits li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:var(--s4) var(--s5);background:#efe9dc}
+.hub-benefits strong{font-weight:700}
+.hub-benefits span{color:var(--muted);font-size:var(--t-s)}
+.hub-card{padding:clamp(20px,3vw,40px);background:#fbf8f1;box-shadow:0 1px 0 rgba(16,15,13,.06),0 18px 40px -28px rgba(16,15,13,.35)}
+.hub-card-title{font-size:var(--t-xl);font-stretch:85%;font-weight:750;margin-bottom:var(--s5)}
+.hub-card .pick-tabs button{font-size:var(--t-l)}
+
+.hub-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--s4) var(--s5);padding:clamp(20px,3vw,36px);background:var(--ink);color:var(--ivory);margin-bottom:var(--s5)}
+.hub-head .hub-kicker{color:var(--gold)}
+.hub-avatar{display:grid;place-items:center;width:clamp(56px,7vw,76px);height:clamp(56px,7vw,76px);border-radius:50%;background:var(--gold);color:var(--ink);font-size:1.5rem;font-stretch:80%;font-weight:850;letter-spacing:.02em}
+.hub-who h2{margin-top:2px;font-size:var(--d-s)}
+.hub-as{margin-top:4px;color:var(--soft);font-size:var(--t-s)}
+.hub-pills{display:flex;flex-wrap:wrap;gap:var(--s2);margin-top:var(--s3)}
+.hub-pill{padding:6px 12px;background:var(--coal);color:var(--ivory);font-size:var(--t-s);font-weight:650;box-shadow:inset 0 0 0 1px rgba(195,155,69,.55)}
+.hub-pill:first-child{color:var(--gold)}
+.hub-signout{align-self:start;min-height:var(--tap);padding:0 4px;color:var(--soft);font-size:var(--t-s);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+@media (hover:hover){.hub-signout:hover{color:var(--gold)}}
+
+.hub-tabs{display:flex;gap:var(--s2);margin-bottom:var(--s6);overflow-x:auto;scrollbar-width:none;scroll-margin-top:calc(var(--bar) + 16px)}
+.hub-tabs::-webkit-scrollbar{display:none}
+.hub-tabs a{display:inline-flex;flex:none;align-items:center;justify-content:center;min-height:var(--tap);padding:0 20px;background:#efe9dc;font-weight:650;transition:background .2s,color .2s}
+.hub-tabs a[aria-current]{background:var(--ink);color:var(--ivory)}
+@media (hover:hover){.hub-tabs a:not([aria-current]):hover{background:var(--stone)}}
+.hub-panel{scroll-margin-top:calc(var(--bar) + 16px)}
+.hub-panel-head{margin-bottom:var(--s5)}
+.hub-panel-head p{margin-top:4px;color:var(--muted)}
+html[data-account=in] .hub-panel[data-panel]{padding:0 var(--edge) var(--section)}
+html[data-account=in] .member{padding-bottom:0}
+
+.profile-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 var(--s5);max-width:760px}
+.profile-grid .field{margin-top:var(--s4)}
+[data-profile] .save-row{margin-top:var(--s5)}
+[data-say=saved]:not(:empty){color:var(--gold-deep);font-weight:650}
+
+.hub-empty{display:grid;justify-items:start;gap:var(--s3);padding:clamp(24px,4vw,48px);background:#efe9dc;max-width:760px}
+.hub-empty-title{font-size:var(--t-xl);font-stretch:85%;font-weight:750}
+.hub-empty p:not(.hub-empty-title){color:var(--muted);max-width:44ch}
+.hub-empty .btn{margin-top:var(--s2)}
+.hub-empty.is-loading p{color:var(--muted)}
+.hub-empty .error:empty{display:none}
+
+.orders{gap:var(--s4);max-width:860px}
+.order-card{padding:clamp(18px,2.4vw,28px);background:#fbf8f1;box-shadow:0 1px 0 rgba(16,15,13,.05),0 14px 34px -28px rgba(16,15,13,.4)}
+.order-card .order-top{align-items:start;justify-content:space-between}
+.order-label{font-size:var(--t-xs);font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.order-card .order-top h4{font-size:var(--t-xl);font-stretch:85%;font-weight:750}
+.order-date{margin-top:2px;font-size:var(--t-s);color:var(--muted)}
+.order-status{padding:6px 10px;background:var(--coal);color:var(--ivory);letter-spacing:.04em;text-transform:uppercase}
+.order-status.is-done{background:var(--gold);color:var(--ink)}
+.order-status.is-off{background:var(--stone);color:var(--coal)}
+.order-items{display:grid;gap:var(--s3);margin-top:var(--s4);padding:var(--s4);background:#f1ebdf}
+.order-items li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--s3)}
+.order-thumb{width:48px;height:60px;overflow:hidden;background:var(--stone)}
+.order-thumb img{width:100%;height:100%;object-fit:cover}
+.order-item-name{display:grid;gap:2px;font-weight:600}
+.order-item-name a{min-height:0}
+.order-item-meta{font-size:var(--t-s);font-weight:400;color:var(--muted)}
+.order-item-price{font-weight:650;font-variant-numeric:tabular-nums}
+.order-foot{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:var(--s2) var(--s4);margin-top:var(--s4)}
+.order-coupon{font-size:var(--t-s);color:var(--muted)}
+.order-coupon strong{color:var(--ink);letter-spacing:.04em}
+.order-total{margin-left:auto;font-size:var(--t-l)}
+.order-total strong{font-weight:750}
+
+/* Wallet inside the hub: charcoal card with antique gold */
+html[data-account=in] .wallet{grid-template-columns:minmax(0,1fr);gap:var(--s6);background:none;padding-top:0}
+html[data-account=in] .wallet-now{padding:clamp(22px,3.4vw,44px);background:var(--ink);color:var(--ivory)}
+html[data-account=in] .wallet-now h2{color:var(--gold);font-size:var(--t-xs);letter-spacing:.14em;text-transform:uppercase}
+html[data-account=in] .wallet-sum{color:var(--gold);font-size:clamp(3.5rem,9vw,7rem)}
+html[data-account=in] .wallet-now p{color:var(--soft)}
+.wallet-pending{display:inline-block;margin:0 0 var(--s3);padding:6px 12px;background:var(--coal);color:var(--gold)!important;font-size:var(--t-s)!important;font-weight:650;box-shadow:inset 0 0 0 1px rgba(195,155,69,.55)}
+html[data-account=in] .wallet .rewards{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+html[data-account=in] .wallet .rewards li{padding:var(--s4) var(--s5);background:#efe9dc;grid-template-columns:auto minmax(0,1fr)}
+html[data-account=in] .wallet .rewards strong{font-size:var(--d-s);min-width:3.2em}
+html[data-account=in] .wallet-terms{grid-column:auto;color:var(--muted)}
+html[data-account=in] .refer{padding-top:0}
+html[data-account=in] .mine{padding-top:0;background:none}
+.wallet-entries{display:grid;gap:var(--s2);margin-top:var(--s5)}
+.ledger-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--s3) var(--s4);padding:var(--s3) var(--s4);background:#f1ebdf;color:var(--ink)}
+html[data-account=in] .ledger-row{background:var(--coal);color:var(--ivory)}
+.ledger-what{display:grid;gap:2px}
+.ledger-what strong{font-weight:650}
+.ledger-meta{font-size:var(--t-s);color:var(--muted)}
+html[data-account=in] .ledger-meta{color:var(--soft)}
+.wallet-state{padding:4px 8px;background:var(--stone);color:var(--ink);font-size:var(--t-xs);font-weight:700}
+.wallet-state.is-live{background:var(--gold)}
+.wallet-state.is-pending{background:transparent;color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.ledger-amount{font-weight:750;font-variant-numeric:tabular-nums;color:var(--gold-deep)}
+html[data-account=in] .ledger-amount{color:var(--gold)}
+.ledger-amount.is-minus{color:var(--muted)}
+html[data-account=in] .ledger-amount.is-minus{color:var(--soft)}
+.ledger-row.is-off{opacity:.7}
+
+@media (max-width:699px){
+  .hub-head{grid-template-columns:auto minmax(0,1fr);padding:var(--s5) var(--s4)}
+  .hub-signout{grid-column:1/-1;justify-self:start}
+  .hub-tabs a{flex:1 0 auto;padding:0 14px}
+  .profile-grid{grid-template-columns:minmax(0,1fr)}
+  html[data-account=in] .wallet .rewards{grid-template-columns:minmax(0,1fr)}
+  .ledger-row{grid-template-columns:minmax(0,1fr) auto}
+  .ledger-row .wallet-state{grid-column:1;justify-self:start}
+  .ledger-amount{grid-column:2;grid-row:1}
+  .hub-card{padding:var(--s5) var(--s4)}
+}
+
+/* Protected account page: before sign-in is confirmed, only the loading state or the sign-in screen shows (no ₹0 wallet, orders, profile or tabs) */
+html:not([data-account=in]):not([data-account=off]) body:has([data-member]) :is(.wallet, .refer, .mine){display:none}
+html[data-account=off] .hub-skeleton{display:none}
+.member-wait{display:grid;gap:var(--s4);padding:clamp(8px,2vw,24px) 0}
+.hub-skeleton{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--s3) var(--s5);align-items:center;max-width:100%}
+.hub-skeleton .sk{display:block;background:linear-gradient(90deg,#ece6d9 0%,#f6f1e6 50%,#ece6d9 100%);background-size:200% 100%;animation:hub-shimmer 1.4s linear infinite}
+.sk-avatar{grid-row:1/3;width:72px;height:72px;border-radius:50%}
+.sk-line{height:18px}
+.sk-w40{width:40%;max-width:220px}
+.sk-w60{width:60%;max-width:360px}
+.sk-block{grid-column:1/-1;height:160px;margin-top:var(--s4)}
+.hub-loading-words{color:var(--muted);font-size:var(--t-s)}
+@keyframes hub-shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.hub-skeleton .sk{animation:none}}

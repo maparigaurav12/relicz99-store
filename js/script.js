@@ -312,3 +312,25 @@ if (exeqra) import('./live.js').then(m => m.start({ page, bindPageOrder, unbindP
 
 /* Write a review, when sign-in is set up */
 if (page && $('#auth') && $('[data-review-write]')) import('./review.js').then(m => m.start(page)).catch(() => {});
+
+/* Header account link: a small gold dot when this browser is signed in to Firebase (read from its own saved sign-in, without loading Firebase) */
+{
+  const link = $('.top-account');
+  const signedIn = () => new Promise(done => {
+    if (!link || !('indexedDB' in window)) return done(false);
+    let open;
+    try { open = indexedDB.open('firebaseLocalStorageDb'); } catch { return done(false); }
+    open.onupgradeneeded = () => { open.transaction.abort(); done(false); }; // no saved sign-in yet: don't create the database
+    open.onerror = () => done(false);
+    open.onsuccess = () => {
+      const db = open.result;
+      if (!db.objectStoreNames.contains('firebaseLocalStorage')) { db.close(); return done(false); }
+      const keys = db.transaction('firebaseLocalStorage').objectStore('firebaseLocalStorage').getAllKeys();
+      keys.onsuccess = () => { db.close(); done(keys.result.some(k => String(k).startsWith('firebase:authUser:'))); };
+      keys.onerror = () => { db.close(); done(false); };
+    };
+  });
+  const mark = async () => { if (link) link.classList.toggle('is-signed-in', await signedIn()); };
+  mark();
+  addEventListener('pageshow', mark);
+}

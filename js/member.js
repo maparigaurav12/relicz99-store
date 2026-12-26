@@ -1,6 +1,6 @@
 // Account page with sign-in on: signing in, My profile and My orders. What's saved in this browser stays in account.js.
-import { esc, money, waLink } from './shared.js';
-import { $, $$, root, catalog, setError } from './ui.js';
+import { esc, money, waLink, initials } from './shared.js';
+import { $, $$, root, catalog, setError, photoHTML } from './ui.js';
 import { addToBag, renderBag } from './cart.js';
 import { api, busy, cameFromLink, finishLink, fullPhone, linkEmail, onUser, phoneNumber, problem, sendCode, sendLink, showPhone, signOut, withGoogle } from './auth.js';
 
@@ -12,9 +12,34 @@ let wantsFocus = false;
 
 function show(state) {
   $$('[data-member-state]', box).forEach(el => { el.hidden = el.dataset.memberState !== state; });
-  if (wantsFocus && state !== 'loading') { $('[data-member-state="' + state + '"] h2', box).focus(); wantsFocus = false; }
+  document.documentElement.dataset.account = state;
+  if (state === 'in' || state === 'out') applyHash(Boolean(hashTab())); // a deep link such as #orders brings its section into view
+  if (wantsFocus && state !== 'loading') { $('[data-member-state="' + state + '"] h2', box).focus({ preventScroll: true }); wantsFocus = false; }
 }
 const say = (key, text) => { $('[data-say="' + key + '"]', box).textContent = text; };
+
+/* Sections: /account/#orders, #wallet, #profile and #saved. Signed in, they switch tabs; signed out, #wallet and #saved scroll to those sections. */
+const TABS = ['orders', 'wallet', 'profile', 'saved'];
+const hashTab = () => { const h = location.hash.slice(1).toLowerCase(); return TABS.includes(h) ? h : ''; };
+let tab = 'orders';
+function applyHash(scroll = true) {
+  const state = document.documentElement.dataset.account, want = hashTab();
+  if (state === 'in') {
+    tab = want || 'orders';
+    $$('[data-panel]').forEach(el => { el.hidden = el.dataset.panel !== tab; });
+    $$('[data-tab]').forEach(a => { if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    if (scroll && want) bringTabs();
+  } else {
+    $$('[data-panel]').forEach(el => { el.hidden = false; });
+    if (scroll && want && state !== 'loading') document.getElementById(want)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
+}
+// Deep links: once the hub is shown, bring the tabs (and the chosen section under them) into view, after the browser's own jump to the hash.
+function bringTabs() { const go = () => $('.hub-tabs')?.scrollIntoView({ block: 'start', behavior: 'instant' }); go(); requestAnimationFrame(() => requestAnimationFrame(go)); setTimeout(go, 120); }
+addEventListener('hashchange', () => applyHash(true));
+$$('[data-tab]').forEach(a => a.addEventListener('click', e => { // same hash again still brings the tabs back into view
+  if (location.hash === a.getAttribute('href')) { e.preventDefault(); applyHash(true); }
+}));
 
 /* Signing in */
 $('[data-google]').addEventListener('click', e => busy(e.currentTarget, 'Opening Google…', async () => {
@@ -53,7 +78,7 @@ function setEmailWords() {
   $('[data-email-help]').textContent = finishing ? 'Enter the email you asked for the link with, and you’re in.' : 'We’ll email you a link that signs you in. No password needed.';
   emailButton.textContent = finishing ? 'Finish signing in' : 'Email me a link';
 }
-const clean = () => history.replaceState(null, '', location.pathname + (next ? '?next=' + encodeURIComponent(next) : '')); // the used link leaves the address bar
+const clean = () => history.replaceState(null, '', location.pathname + (next ? '?next=' + encodeURIComponent(next) : '') + location.hash); // the used link leaves the address bar, the section stays
 
 let confirmCode, number, wait;
 async function requestCode(button) {
@@ -106,24 +131,38 @@ const walletBox = $('[data-wallet-sum]')?.closest('.wallet-now');
 const soonNote = walletBox ? $('[data-wallet-note]', walletBox).innerHTML : '';
 const KIND = { referral: 'Referral reward', photo_review: 'Photo review reward', birthday: 'Birthday reward', campaign: 'Campaign reward', redemption: 'Used on an order', expiry: 'Expired' };
 const STATE = { PENDING: 'Pending', ACTIVE: 'Available', REDEEMED: 'Used', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
+const rupees = n => money(Math.round((Number(n) || 0) * 100) / 100);
+function pill(sel, text) { const el = $(sel); if (!el) return; el.textContent = text || ''; el.hidden = !text; }
 function showWallet(wallet) {
   if (!walletBox) return;
-  const entries = $('[data-wallet-entries]', walletBox), note = $('[data-wallet-note]', walletBox);
-  if (!wallet || typeof wallet !== 'object') { $('[data-wallet-sum]', walletBox).textContent = '₹0'; note.innerHTML = soonNote; entries.hidden = true; entries.innerHTML = ''; return; }
-  const rupees = n => money(Math.round((Number(n) || 0) * 100) / 100);
+  const entries = $('[data-wallet-entries]', walletBox), note = $('[data-wallet-note]', walletBox), pending = $('[data-wallet-pending]', walletBox);
+  if (pending) pending.hidden = true;
+  walletBox.classList.toggle('is-live', Boolean(wallet && typeof wallet === 'object'));
+  if (!wallet || typeof wallet !== 'object') { $('[data-wallet-sum]', walletBox).textContent = '₹0'; note.innerHTML = soonNote; entries.hidden = true; entries.innerHTML = ''; pill('[data-pill-credit]', ''); return; }
   $('[data-wallet-sum]', walletBox).textContent = rupees(wallet.balanceInr);
-  note.textContent = (Number(wallet.pendingInr) > 0 ? rupees(wallet.pendingInr) + ' more is pending. ' : '') + 'Store credit in rupees, with no points or tiers.';
-  const list = Array.isArray(wallet.entries) ? wallet.entries.slice(0, 10) : [];
-  entries.innerHTML = list.map(e => '<li><span>' + esc(e.description || KIND[e.entry_type] || 'Store credit') + '</span> <strong>' + (Number(e.amount_inr) < 0 ? '−' : '+') + rupees(Math.abs(Number(e.amount_inr) || 0)) + '</strong>' + (e.status ? ' <span class="wallet-state">' + esc(STATE[e.status] || e.status) + '</span>' : '') + (day(e.expires_at) && e.status === 'ACTIVE' ? ' <span class="fine">Expires ' + esc(day(e.expires_at)) + '</span>' : '') + '</li>').join('');
+  pill('[data-pill-credit]', rupees(wallet.balanceInr) + ' store credit');
+  if (pending && Number(wallet.pendingInr) > 0) { pending.textContent = rupees(wallet.pendingInr) + ' pending'; pending.hidden = false; }
+  const list = Array.isArray(wallet.entries) ? wallet.entries : [];
+  note.textContent = list.length ? 'Store credit in rupees, with no points or tiers.' : 'No store credit yet. Here’s how you’ll earn it:';
+  entries.innerHTML = list.map(e => {
+    const minus = Number(e.amount_inr) < 0, state = e.status || '';
+    return '<li class="ledger-row' + (state === 'EXPIRED' || state === 'CANCELLED' ? ' is-off' : '') + '"><div class="ledger-what"><strong>' + esc(e.description || KIND[e.entry_type] || 'Store credit') + '</strong>' +
+      '<span class="ledger-meta">' + esc([KIND[e.entry_type], day(e.created_at)].filter(Boolean).join(' · ')) + (day(e.expires_at) && (state === 'ACTIVE' || state === 'PENDING') ? ' · Expires ' + esc(day(e.expires_at)) : '') + '</span></div>' +
+      (state ? '<span class="wallet-state' + (state === 'ACTIVE' ? ' is-live' : state === 'PENDING' ? ' is-pending' : '') + '">' + esc(STATE[state] || state) + '</span>' : '') +
+      '<strong class="ledger-amount' + (minus ? ' is-minus' : '') + '">' + (minus ? '−' : '+') + rupees(Math.abs(Number(e.amount_inr) || 0)) + '</strong></li>';
+  }).join('');
   entries.hidden = !list.length;
 }
 
 /* My profile */
 const FIELDS = ['full_name', 'phone', 'default_pincode', 'birthday'];
-let saved = {};
+let saved = {}, who = null;
 function fill(p) {
   saved = p;
-  $('[data-hello]').textContent = p.full_name ? 'Hi, ' + p.full_name.split(/\s+/)[0] : 'Your account';
+  const name = p.full_name || who?.displayName || '';
+  $('[data-hello]').textContent = name ? 'Hi, ' + name.split(/\s+/)[0] : 'Your account';
+  const badge = $('.hub-avatar');
+  if (badge) badge.textContent = initials(name || (p.email || who?.email || 'R').split('@')[0].replace(/[^\p{L}\s]/gu, ' ').trim() || 'R') || 'R9';
   for (const k of FIELDS) { profile.elements[k].value = k === 'phone' ? showPhone(p.phone || '') : p[k] || ''; setError(profile, k, ''); }
   showWallet(p.wallet);
   prefix(profile);
@@ -133,6 +172,7 @@ profile.addEventListener('submit', e => {
   e.preventDefault();
   const typed = profile.elements.phone.value.trim(), body = { full_name: profile.elements.full_name.value.trim(), phone: typed && phoneNumber(typed), default_pincode: profile.elements.default_pincode.value.trim(), birthday: profile.elements.birthday.value };
   if (typed && !body.phone) { setError(profile, 'phone', 'Enter a 10-digit mobile number, or start with + and the country code.'); return profile.elements.phone.focus(); }
+  if (body.default_pincode && !/^[1-9]\d{5}$/.test(body.default_pincode)) { setError(profile, 'default_pincode', 'Enter a 6-digit PIN code.'); return profile.elements.default_pincode.focus(); }
   const mine = turn;
   busy($('button', profile), 'Saving…', async () => {
     say('profile', '');
@@ -157,19 +197,25 @@ const words = s => { const t = s.replace(/_/g, ' ').toLowerCase(); return t.char
 const orders = $('[data-my-orders]');
 let listed = [];
 async function loadOrders(mine) {
-  orders.innerHTML = '<p role="status">Loading your orders…</p>';
+  orders.innerHTML = '<div class="hub-empty is-loading" role="status"><p>Loading your orders…</p></div>';
+  pill('[data-pill-orders]', '');
   try {
     const [{ orders: list }, data] = await Promise.all([api('/api/me/orders'), catalog().catch(() => null)]);
     if (mine !== turn) return;
     const chat = data?.store.whatsappNumber || new URL($('.top-actions a[target]').href).pathname.slice(1);
+    pill('[data-pill-orders]', list.length + (list.length === 1 ? ' order' : ' orders'));
     listed = list.map(o => ({ ...o, again: o.items.map(i => { const p = data?.products.find(x => x.path === 'jerseys/' + i.slug + '/'); return p && !p.soldOut && !p.soldOutSizes?.includes(i.size) && (p.sizes || data.store.sizes).includes(i.size) ? { id: p.id, size: i.size, quantity: i.quantity } : null; }).filter(Boolean) }));
-    orders.innerHTML = listed.length ? '<ul class="orders">' + listed.map((o, i) => '<li><div class="order-top"><h4>' + esc(o.order_number) + '</h4>' + (o.order_status ? '<span class="order-status' + (o.order_status === 'DELIVERED' ? ' is-done' : /CANCEL|RETURN|REFUND|FAIL/.test(o.order_status) ? ' is-off' : '') + '">' + esc(words(o.order_status)) + '</span>' : '') + (day(o.placed_at) ? '<p>' + esc(day(o.placed_at)) + '</p>' : '') + '</div>' +
-      '<ul class="order-items">' + o.items.map(x => { const p = data?.products.find(y => y.path === 'jerseys/' + x.slug + '/'), name = esc(p?.name || x.product_name); return '<li>' + (p ? '<a href="' + root + p.path + '">' + name + '</a>' : name) + (x.size ? ', size ' + esc(x.size) : '') + (x.quantity > 1 ? ' × ' + esc(x.quantity) : '') + '</li>'; }).join('') + '</ul>' +
-      (o.total_amount !== undefined ? '<p class="order-total"><span>Total</span> <strong>' + (o.currency === 'INR' ? money(o.total_amount) : esc(o.currency + ' ' + o.total_amount)) + '</strong></p>' : '') +
-      '<div class="order-do">' + (o.again.length ? '<button type="button" class="link" data-order-again="' + i + '">Order again<span class="sr">, ' + esc(o.order_number) + '</span></button>' : '') + '<a class="link" target="_blank" rel="noopener" href="' + esc(waLink(chat, 'Hi! I need help with my order ' + o.order_number + '.')) + '">Get help on WhatsApp<span class="sr"> with ' + esc(o.order_number) + '</span></a></div><p class="error" role="alert" data-again-note></p></li>').join('') + '</ul>'
-      : '<p>No orders here yet. An order shows up once we’ve confirmed it and added it to your account.</p><a class="link" href="' + root + 'jerseys/">Shop jerseys</a>';
+    const price = (o, n) => o.currency && o.currency !== 'INR' ? esc(o.currency + ' ' + n) : money(n);
+    orders.innerHTML = listed.length ? '<ul class="orders">' + listed.map((o, i) => '<li class="order-card"><div class="order-top"><div><p class="order-label">Order</p><h4>' + esc(o.order_number) + '</h4>' + (day(o.placed_at) ? '<p class="order-date">' + esc(day(o.placed_at)) + '</p>' : '') + '</div>' +
+      (o.order_status ? '<span class="order-status' + (o.order_status === 'DELIVERED' ? ' is-done' : /CANCEL|RETURN|REFUND|FAIL/.test(o.order_status) ? ' is-off' : '') + '">' + esc(words(o.order_status)) + '</span>' : '') + '</div>' +
+      (o.items.length ? '<ul class="order-items">' + o.items.map(x => { const p = data?.products.find(y => y.path === 'jerseys/' + x.slug + '/'), name = esc(p?.name || x.product_name); return '<li>' + (p && (p.image || p.photo) ? '<span class="order-thumb">' + photoHTML(p, '48px') + '</span>' : '') +
+        '<span class="order-item-name">' + (p ? '<a href="' + root + p.path + '">' + name + '</a>' : name) + '<span class="order-item-meta">' + [x.size ? 'Size ' + esc(x.size) : '', 'Qty ' + esc(x.quantity)].filter(Boolean).join(' · ') + '</span></span>' +
+        (x.line_total !== undefined ? '<span class="order-item-price">' + price(o, x.line_total) + '</span>' : '') + '</li>'; }).join('') + '</ul>' : '') +
+      '<div class="order-foot">' + (o.coupon_code ? '<p class="order-coupon">Coupon <strong>' + esc(o.coupon_code) + '</strong></p>' : '') + (o.total_amount !== undefined ? '<p class="order-total"><span>Total</span> <strong>' + price(o, o.total_amount) + '</strong></p>' : '') + '</div>' +
+      '<div class="order-do">' + (o.again.length ? '<button type="button" class="link" data-order-again="' + i + '">Order again<span class="sr">, ' + esc(o.order_number) + '</span></button>' : '') + '<a class="link" target="_blank" rel="noopener" href="' + esc(waLink(chat, 'Hi! I need help with my order ' + o.order_number + '.')) + '">Need help on WhatsApp<span class="sr"> with ' + esc(o.order_number) + '</span></a></div><p class="error" role="alert" data-again-note></p></li>').join('') + '</ul>'
+      : '<div class="hub-empty"><p class="hub-empty-title">No orders yet</p><p>When you order on WhatsApp and we confirm it, it shows up here with its status.</p><a class="btn" href="' + root + 'jerseys/">Browse jerseys</a></div>';
   } catch (err) {
-    if (mine === turn) orders.innerHTML = '<p class="error" role="alert">Your orders couldn’t load. ' + esc(problem(err)) + '</p><button type="button" class="link" data-orders-retry>Try again</button>';
+    if (mine === turn) orders.innerHTML = '<div class="hub-empty is-error"><p class="hub-empty-title">Your orders couldn’t load</p><p class="error" role="alert">' + esc(problem(err)) + '</p><button type="button" class="btn btn-line" data-orders-retry>Try again</button></div>';
   }
 }
 orders.addEventListener('click', e => {
@@ -186,10 +232,12 @@ const stuck = () => { $('[data-load-again]').hidden = false; $('[data-load-words
 let turn = 0; // goes up when the person changes, so a late answer for someone else is dropped
 async function start(user) {
   const mine = ++turn;
+  who = user;
   if (!user) {
     fill({ full_name: '', phone: '', email: '', default_pincode: '', birthday: '' });
     orders.innerHTML = '';
     listed = [];
+    pill('[data-pill-orders]', '');
     return show('out');
   }
   clearInterval(wait);

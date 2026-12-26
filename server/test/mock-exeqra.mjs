@@ -17,7 +17,7 @@ export function createMockExeqra(seed) {
 
   async function handle(request) {
     const url = new URL(request.url), q = url.searchParams;
-    calls.push({ method: request.method, path: url.pathname, query: url.search, authorization: request.headers.get('authorization'), ...(url.pathname === INGEST_PATH && { body: await request.clone().json() }) });
+    calls.push({ method: request.method, path: url.pathname, query: url.search, authorization: request.headers.get('authorization'), ...((url.pathname === INGEST_PATH || request.method === 'POST') && { body: await request.clone().json().catch(() => null) }) });
     if (state.fail) return json(state.fail, { error: 'boom' });
     if (url.pathname === INGEST_PATH) { // Users Collection Ingest: upsert by firebase_uid, merging only the keys sent
       if (request.method !== 'POST') return json(405, { error: 'method' });

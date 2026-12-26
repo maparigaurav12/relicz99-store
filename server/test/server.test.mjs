@@ -24,13 +24,13 @@ const seed = () => ({
   products: [{ product_id: 'p-liv', slug: 'liverpool-26-27', product_name: 'Liverpool 26/27' }, { product_id: 'p-ars', slug: 'arsenal-26-27', product_name: 'Arsenal 26/27' }],
   product_variants: [{ variant_id: 'v-liv-m', product_id: 'p-liv', size: 'M' }, { variant_id: 'v-liv-l', product_id: 'p-liv', size: 'L' }, { variant_id: 'v-ars-m', product_id: 'p-ars', size: 'M' }],
   orders: [
-    { order_id: 'o-1', order_number: 'R99-1001', customer_id: 'uid-asha', order_status: 'DELIVERED', placed_at: '2026-12-01T10:00:00Z', total_amount: 1199, internal_note: 'SECRET' },
-    { order_id: 'o-2', order_number: 'R99-1002', customer_id: 'uid-asha', order_status: 'SHIPPED', placed_at: '2026-12-20T10:00:00Z', total_amount: 1199, items: JSON.stringify([{ product_id: 'p-ars', product_name: 'Arsenal 26/27', size: 'M', quantity: 1 }]) },
-    { order_id: 'o-3', order_number: 'R99-2001', customer_id: 'uid-ravi', order_status: 'DELIVERED', placed_at: '2026-12-02T10:00:00Z', total_amount: 5000 },
-    { order_id: 'o-4', order_number: 'R99-3001', customer_id: 'UID-ASHA', order_status: 'DELIVERED', placed_at: '2026-12-03T10:00:00Z', total_amount: 7000 }
+    { order_id: 'o-1', order_number: 'R99-1001', firebase_uid: 'uid-asha', order_status: 'DELIVERED', placed_at: '2026-12-01T10:00:00Z', total_amount: 1199, internal_note: 'SECRET' },
+    { order_id: 'o-2', order_number: 'R99-1002', firebase_uid: 'uid-asha', coupon_code: 'WELCOME10', order_status: 'SHIPPED', placed_at: '2026-12-20T10:00:00Z', total_amount: 1199, items: JSON.stringify([{ product_id: 'p-ars', product_name: 'Arsenal 26/27', size: 'M', quantity: 1 }]) },
+    { order_id: 'o-3', order_number: 'R99-2001', firebase_uid: 'uid-ravi', order_status: 'DELIVERED', placed_at: '2026-12-02T10:00:00Z', total_amount: 5000 },
+    { order_id: 'o-4', order_number: 'R99-3001', firebase_uid: 'UID-ASHA', order_status: 'DELIVERED', placed_at: '2026-12-03T10:00:00Z', total_amount: 7000 }
   ],
   order_items: [
-    { order_item_id: 'i-1', order_id: 'o-1', product_id: 'p-liv', variant_id: 'v-liv-l', size: 'L', quantity: 1 },
+    { order_item_id: 'i-1', order_id: 'o-1', product_id: 'p-liv', variant_id: 'v-liv-l', size: 'L', quantity: 1, unit_price: 1199, line_total: 1199 },
     { order_item_id: 'i-3', order_id: 'o-3', product_id: 'p-ars', size: 'M', quantity: 1 },
     { order_item_id: 'i-4', order_id: 'o-4', product_id: 'p-ars', size: 'M', quantity: 1 }
   ],
@@ -209,7 +209,9 @@ describe('orders', () => {
   test('only this shopper’s orders, newest first, with nothing internal', async () => {
     const r = await call('GET', '/api/me/orders?customer_id=uid-ravi');
     assert.deepEqual(r.body.orders.map(o => o.order_number), ['R99-1002', 'R99-1001']);
-    assert.deepEqual(r.body.orders[1].items, [{ product_name: 'Liverpool 26/27', slug: 'liverpool-26-27', size: 'L', quantity: 1 }]);
+    assert.deepEqual(r.body.orders[1].items, [{ product_name: 'Liverpool 26/27', slug: 'liverpool-26-27', size: 'L', quantity: 1, unit_price: 1199, line_total: 1199 }]);
+    assert.equal(r.body.orders[0].coupon_code, 'WELCOME10');
+    assert.equal('coupon_code' in r.body.orders[1], false);
     assert.doesNotMatch(JSON.stringify(r.body), /SECRET|uid-|R99-2001|R99-3001/);
   });
   test('empty for a new shopper, and when EXEQRA has no orders collection', async () => {
@@ -220,8 +222,44 @@ describe('orders', () => {
     assert.deepEqual([r.status, r.body], [200, { orders: [] }]);
   });
   test('more than one page of orders', async () => {
-    start({ ...seed(), order_items: [], orders: Array.from({ length: 130 }, (_, i) => ({ order_id: 'n-' + i, customer_id: 'uid-asha' })) });
+    start({ ...seed(), order_items: [], orders: Array.from({ length: 130 }, (_, i) => ({ order_id: 'n-' + i, firebase_uid: 'uid-asha' })) });
     assert.equal((await call('GET', '/api/me/orders')).body.orders.length, 130);
+  });
+
+  // Every field the orders route filters on, from POST …/query bodies and GET …/records filters.
+  const fieldsAsked = () => mock.calls.filter(c => /\/collections\//.test(c.path)).flatMap(c => {
+    const fields = [];
+    const walk = w => { if (!w) return; if (w.field) fields.push(w.field); (w.and || w.or || []).forEach(walk); };
+    walk(c.body?.where);
+    try { (JSON.parse(new URLSearchParams(c.query).get('filters')) || []).forEach(f => fields.push(f.fieldKey)); } catch {}
+    return fields.map(f => [c.path, f]);
+  });
+  test('queries only real Orders fields: firebase_uid, customer_email and customer_phone, never customer_id', async () => {
+    const r = await call('GET', '/api/me/orders', { token: tokens.mint({ email: 'asha@example.com', email_verified: true, phone_number: '+919876543210' }) });
+    assert.equal(r.status, 200);
+    const asked = fieldsAsked(), ordersAsked = asked.filter(([p]) => p.includes('cmy4e8iy200b7on07yx9ux0ni')).map(([, f]) => f);
+    assert.ok(ordersAsked.includes('firebase_uid'), 'firebase_uid');
+    assert.ok(ordersAsked.includes('customer_email'), 'customer_email');
+    assert.ok(ordersAsked.includes('customer_phone'), 'customer_phone');
+    assert.deepEqual([...new Set(asked.map(([, f]) => f))].filter(f => /^(customer_id|user_id)$/.test(f)), []);
+    const real = { cmy4e8iy200b7on07yx9ux0ni: ['order_id', 'order_number', 'channel', 'order_status', 'customer_name', 'customer_phone', 'customer_email', 'shipping_address', 'city', 'pincode', 'currency', 'subtotal', 'discount_amount', 'shipping_amount', 'total_amount', 'item_count', 'whatsapp_message', 'notes', 'source_url', 'enquiry_sent_at', 'coupon_id', 'coupon_code', 'creator_id', 'firebase_uid'], cmy4eayoq00cdon07vqd9gg8g: ['order_id', 'order_item_id', 'product_id', 'variant_id', 'product_name', 'sku', 'size', 'color', 'quantity', 'unit_price', 'line_total'] };
+    for (const [p, f] of asked) for (const [id, fields] of Object.entries(real)) if (p.includes(id)) assert.ok(fields.includes(f), 'unknown field ' + f + ' on ' + id);
+  });
+  test('WhatsApp enquiry orders are found by verified email, verified phone, or the saved profile phone, once each', async () => {
+    start({ ...seed(),
+      users: [{ firebase_uid: 'uid-asha', full_name: 'Asha', phone: '+919811111111' }],
+      orders: [
+        { order_id: 'w-1', order_number: 'R99-W1', customer_email: 'asha@example.com', order_status: 'CONFIRMED', enquiry_sent_at: '2026-12-10T10:00:00Z', total_amount: 1199 },
+        { order_id: 'w-2', order_number: 'R99-W2', customer_phone: '9822222222', firebase_uid: 'uid-asha', order_status: 'CONFIRMED', enquiry_sent_at: '2026-12-11T10:00:00Z', total_amount: 1199 },
+        { order_id: 'w-3', order_number: 'R99-W3', customer_phone: '09811111111', order_status: 'CONFIRMED', enquiry_sent_at: '2026-12-12T10:00:00Z', total_amount: 1199 },
+        { order_id: 'w-4', order_number: 'R99-W4', customer_email: 'other@example.com', customer_phone: '9800000000', order_status: 'CONFIRMED', enquiry_sent_at: '2026-12-13T10:00:00Z', total_amount: 1199 },
+        { order_id: 'w-5', order_number: 'R99-W5', customer_email: 'unverified@example.com', order_status: 'CONFIRMED', enquiry_sent_at: '2026-12-14T10:00:00Z', total_amount: 1199 }
+      ], order_items: [] });
+    const r = await call('GET', '/api/me/orders', { token: tokens.mint({ email: 'asha@example.com', email_verified: true, phone_number: '+919822222222' }) });
+    assert.deepEqual(r.body.orders.map(o => o.order_number), ['R99-W3', 'R99-W2', 'R99-W1']);
+    assert.equal(r.body.orders[2].placed_at, '2026-12-10T10:00:00Z');
+    const unverified = await call('GET', '/api/me/orders', { token: tokens.mint({ sub: 'uid-nobody', email: 'unverified@example.com', email_verified: false }) });
+    assert.deepEqual(unverified.body.orders, []);
   });
   test('an EXEQRA failure is an error, not an empty list, and says nothing private', async () => {
     for (const status of [500, 401]) {
