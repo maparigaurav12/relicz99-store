@@ -304,3 +304,6 @@ $$('[data-team-photo]').forEach(a => ['pointerenter', 'focus'].forEach(type => a
 
 /* Live prices, stock, photos and reviews, when the shop is connected to EXEQRA */
 if (exeqra) import('./live.js').then(m => m.start({ page, bindPageOrder, unbindPageOrder, bindNotify, bindGallery, bindRail })).catch(() => {});
+
+/* Write a review, when sign-in is set up */
+if (page && $('#auth')) import('./review.js').then(m => m.start(page)).catch(() => {});

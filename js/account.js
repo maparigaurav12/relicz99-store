@@ -1,4 +1,4 @@
-// Account page: shows what this browser has saved. There is no sign-in yet, so nothing here is fetched from a customer record.
+// Account page: shows what this browser has saved. Signing in, the profile and orders are in member.js, loaded only when sign-in is set up.
 import { esc, money, priceOf } from './shared.js';
 import { $, root, catalog, cardHTML, forgetAll } from './ui.js';
 import { attribution } from './attribution.js';
@@ -43,3 +43,4 @@ async function draw() {
 $('[data-forget-all]').addEventListener('click', () => { forgetAll(); $('#mine-title').focus(); });
 document.addEventListener('saved', draw);
 draw();
+if ($('#auth')) import('./member.js').catch(() => { $('[data-say=load]').textContent = 'Sign-in couldn’t load. Refresh the page to try again.'; $('[data-load-words]').hidden = true; });

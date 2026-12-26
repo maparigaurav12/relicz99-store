@@ -1,6 +1,6 @@
 # Relicz99 store
 
-Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There is a bag, but no online payment and no server: the bag, saved jerseys and codes live in each visitor's own browser.
+Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There is a bag, but no online payment. The bag, saved jerseys and codes live in each visitor's own browser. Sign-in, profiles, orders and reviews are built but switched off until you follow [Turn on sign-in](#turn-on-sign-in). They need the small server in `server/`.
 
 ## Change jerseys, prices or stock
 
@@ -81,7 +81,29 @@ Off while `baseUrl` is empty: the shop then uses only the files here and never c
 
 ### Account page
 
-`account/` explains the wallet and referral rewards as "opening soon" and shows what the visitor's own browser has saved. Balances, sign-in, order status and reminders need a server, so none of those are live.
+`account/` explains the wallet and referral rewards as "opening soon" and shows what the visitor's own browser has saved. With sign-in on, it also has sign-in, My profile and My orders, and jersey pages get "Write a review". Wallet balances, referral payouts and reminders aren't built.
+
+## Turn on sign-in
+
+While `auth.apiBaseUrl` or `auth.firebase.apiKey` in `data/store.json` is empty, the site loads nothing from Firebase and calls no server.
+
+1. **Firebase console.** Create a project and add a web app. Under Authentication, open Sign-in method and turn on Google, Email/Password with "Email link (passwordless sign-in)", and Phone.
+   - In Authentication, Settings, Authorized domains, add `maparigaurav12.github.io` (and your own domain if you move).
+   - Phone codes need the paid Blaze plan. In Settings, SMS region policy, allow India: new projects allow no countries.
+   - The free Spark plan sends only 5 sign-in emails a day. Blaze raises that to 25,000.
+2. **EXEQRA.** Create the collections listed in `server/README.md`. Keep `users` and `orders` private: never attach a public view to them.
+3. **Server.** Host `server/` at an https address and give it the settings in `server/.env.example`. See `server/README.md`.
+4. **Site.** Fill in `auth` in `data/store.json`, then run `npm run build` and publish:
+
+   ```json
+   "auth": {
+     "provider": "firebase",
+     "apiBaseUrl": "https://api.example.com",
+     "firebase": { "apiKey": "…", "authDomain": "your-project.firebaseapp.com", "projectId": "your-project", "appId": "…" }
+   }
+   ```
+
+   `apiBaseUrl` has no `/api` at the end. These four Firebase values are meant to be public. The EXEQRA token is not: it belongs only in the server's settings.
 
 ## Code
 
@@ -92,4 +114,6 @@ Off while `baseUrl` is empty: the shop then uses only the files here and never c
 - `js/script.js` runs on every page, `js/listing.js` on listing pages and `js/account.js` on the account page.
 - `js/cart.js` is the bag, `js/wishlist.js` saved and recently viewed jerseys, `js/coupons.js` the discount rules, `js/attribution.js` the referral and creator links, and `js/ui.js` browser storage and shared helpers.
 - `js/exeqra.js` asks EXEQRA's public views and turns the answers into the shop's shapes, `js/live.js` puts them on the page, and `js/collection.js` runs the collection page.
+- `js/auth.js` handles Firebase and calls to our server, `js/member.js` runs sign-in, My profile and My orders, and `js/review.js` the review form. They load only when sign-in is on.
+- `server/` is the server for signed-in shoppers. Test it with `cd server && npm test`.
 - The font is Archivo, under the SIL Open Font License (`assets/fonts/OFL.txt`).

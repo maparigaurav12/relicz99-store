@@ -124,5 +124,15 @@
       "reviews": "vw_reviews_public",
       "reviewMedia": "vw_review_media_public"
     }
+  },
+  "auth": {
+    "provider": "firebase",
+    "apiBaseUrl": "",
+    "firebase": {
+      "apiKey": "",
+      "authDomain": "",
+      "projectId": "",
+      "appId": ""
+    }
   }
 }
