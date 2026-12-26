@@ -118,17 +118,18 @@ p,dd{text-wrap:pretty}
 /* Sports */
 .sports{display:grid;grid-template-columns:2fr 1fr 1fr;gap:var(--gutter)}
 .sport{position:relative;display:flex;flex-direction:column;height:clamp(460px,44vw,680px);overflow:hidden;background:var(--stone)}
-/* Tile colours follow position, not the sport, so any category from EXEQRA (or a 4th one) gets the same editorial palette */
-.sport:nth-child(3n+1){background:var(--gold)}
-.sport:nth-child(3n){background:var(--ink);color:var(--ivory)}
+.sport.football{background:var(--gold)}
+.sport.formula-1{background:var(--ink);color:var(--ivory)}
 .sport-text{position:relative;z-index:1;padding:var(--s5) var(--s5) 0}
 .sport h3{font-size:clamp(1.6rem,3.5vw,3.4rem);white-space:nowrap}
-.sport:first-child h3{font-size:var(--d-l)}
+.sport.football h3{font-size:var(--d-l)}
 .sport p{margin-top:var(--s2)}
 .sport-photo{position:relative;flex:1;min-height:0}
-/* One framing for every sport image EXEQRA returns: cut-out or full photo, portrait or square, always whole and resting on the tile's bottom edge */
-.sport-photo img{position:absolute;inset:0;width:100%;height:100%;padding:clamp(10px,1.4vw,22px) clamp(14px,2.2vw,36px) 0;object-fit:contain;object-position:50% 100%;transition:transform .7s var(--ease)}
-.sport:not(:first-child)>.arrow{display:none}
+.sport-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;transition:transform .7s var(--ease)}
+.sport.football img{top:-19%;height:132%;object-position:78% 0}
+.sport.cricket img{top:4%;left:-14%;width:128%;max-width:none;height:auto}
+.sport.formula-1 img,.sport img.bleed{object-fit:cover;object-position:50% 100%;mask-image:linear-gradient(transparent,#000 16%)}
+.sport:not(.football)>.arrow{display:none}
 .sport>.arrow{position:absolute;right:var(--s5);top:var(--s5);z-index:1;width:28px;height:28px}
 @media (hover:hover){.sport:hover img{transform:scale(1.03)}}
 
@@ -960,7 +961,8 @@ input[aria-invalid]{border-color:var(--red)!important}
   .sport-text{padding:var(--s4) var(--s3) 0}
   .sport:first-child{grid-column:1/-1;height:104vw}
   .sport:first-child .sport-text{padding:var(--s4)}
-  .sport:first-child h3{font-size:15vw}
+  .sport.football h3{font-size:15vw}
+  .sport.football img{top:-12%;height:122%;object-position:50% 0}
   .sport h3{font-size:clamp(1.6rem,7.6vw,2.2rem)}
   .sport p{font-size:var(--t-s)}
   .sport>.arrow{right:var(--s4);top:var(--s4)}
