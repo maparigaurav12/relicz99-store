@@ -118,18 +118,17 @@ p,dd{text-wrap:pretty}
 /* Sports */
 .sports{display:grid;grid-template-columns:2fr 1fr 1fr;gap:var(--gutter)}
 .sport{position:relative;display:flex;flex-direction:column;height:clamp(460px,44vw,680px);overflow:hidden;background:var(--stone)}
-.sport.football{background:var(--gold)}
-.sport.formula-1{background:var(--ink);color:var(--ivory)}
+/* Tile colours follow position, not the sport, so any category from EXEQRA (or a 4th one) gets the same editorial palette */
+.sport:nth-child(3n+1){background:var(--gold)}
+.sport:nth-child(3n){background:var(--ink);color:var(--ivory)}
 .sport-text{position:relative;z-index:1;padding:var(--s5) var(--s5) 0}
 .sport h3{font-size:clamp(1.6rem,3.5vw,3.4rem);white-space:nowrap}
-.sport.football h3{font-size:var(--d-l)}
+.sport:first-child h3{font-size:var(--d-l)}
 .sport p{margin-top:var(--s2)}
 .sport-photo{position:relative;flex:1;min-height:0}
-.sport-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;transition:transform .7s var(--ease)}
-.sport.football img{top:-19%;height:132%;object-position:78% 0}
-.sport.cricket img{top:4%;left:-14%;width:128%;max-width:none;height:auto}
-.sport.formula-1 img,.sport img.bleed{object-fit:cover;object-position:50% 100%;mask-image:linear-gradient(transparent,#000 16%)}
-.sport:not(.football)>.arrow{display:none}
+/* One framing for every sport image EXEQRA returns: cut-out or full photo, portrait or square, always whole and resting on the tile's bottom edge */
+.sport-photo img{position:absolute;inset:0;width:100%;height:100%;padding:clamp(10px,1.4vw,22px) clamp(14px,2.2vw,36px) 0;object-fit:contain;object-position:50% 100%;transition:transform .7s var(--ease)}
+.sport:not(:first-child)>.arrow{display:none}
 .sport>.arrow{position:absolute;right:var(--s5);top:var(--s5);z-index:1;width:28px;height:28px}
 @media (hover:hover){.sport:hover img{transform:scale(1.03)}}
 
@@ -885,7 +884,8 @@ input[aria-invalid]{border-color:var(--red)!important}
   .buy{position:static;padding:var(--s5) var(--edge) var(--s7)}
   .grid.four{grid-template-columns:repeat(2,minmax(0,1fr))}
   .grid.lead{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .lead .card:first-child{grid-column:1/-1;grid-row:auto}
+  .lead .card:first-child,.lead .skel-card:first-child{grid-column:1/-1;grid-row:auto}
+  .lead .skel-card:first-child .skel-photo{flex:none;height:min(110vw,70svh)}
   .lead .card:first-child .card-photo{flex:none;height:min(110vw,70svh)}
   .foot-grid{grid-template-columns:1fr 1fr}
   .foot-brand,.foot-grid>div:last-child{grid-column:1/-1}
@@ -960,8 +960,7 @@ input[aria-invalid]{border-color:var(--red)!important}
   .sport-text{padding:var(--s4) var(--s3) 0}
   .sport:first-child{grid-column:1/-1;height:104vw}
   .sport:first-child .sport-text{padding:var(--s4)}
-  .sport.football h3{font-size:15vw}
-  .sport.football img{top:-12%;height:122%;object-position:50% 0}
+  .sport:first-child h3{font-size:15vw}
   .sport h3{font-size:clamp(1.6rem,7.6vw,2.2rem)}
   .sport p{font-size:var(--t-s)}
   .sport>.arrow{right:var(--s4);top:var(--s4)}
@@ -1044,22 +1043,70 @@ input[aria-invalid]{border-color:var(--red)!important}
   *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
 }
 
-/* Loading skeletons for listing surfaces drawn from EXEQRA */
-.skel-photo,.skel-line,.skel-hero,.skel-tab,.skel-sport .sport-photo{background:var(--stone);animation:wait 1.4s ease-in-out infinite alternate}
-.skel-card{min-width:0}
+/* Loading skeletons for listing surfaces drawn from EXEQRA.
+   Quiet warm-grey blocks with a soft ivory sweep, shaped like the content that replaces them so nothing jumps when EXEQRA answers. */
+:root{--skel:#e6e0d3;--skel-hi:#f3eee3;--skel-deep:#d2ccbf;--jersey-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 120' preserveAspectRatio='xMidYMax meet'%3E%3Cpath fill='%23000' d='M36 3C38 11 62 11 64 3L80 8 98 24 88 41 78 35 78 117 22 117 22 35 12 41 2 24 20 8Z'/%3E%3C/svg%3E")}
+.skel-photo,.skel-line,.skel-tab,.skel-shape,.skel-sport .sport-photo .skel-shape{background-color:var(--skel);background-image:linear-gradient(100deg,rgb(255 255 255/0) 30%,var(--skel-hi) 50%,rgb(255 255 255/0) 70%);background-size:250% 100%;background-repeat:no-repeat;animation:shimmer 1.8s ease-in-out infinite}
+@keyframes shimmer{from{background-position:150% 0}to{background-position:-150% 0}}
+.skel-card{display:flex;flex-direction:column;min-width:0}
 .skel-card .skel-photo{aspect-ratio:4/5}
-.skel-line{height:.8em;margin-top:var(--s3);width:70%}
-.skel-line.short{width:40%;margin-top:var(--s2)}
-[data-intro] .skel-line{display:block;width:min(320px,70%);margin-top:.3em}
-.skel-hero{display:block}
-.lineup .skel-hero{position:relative;flex:none;height:calc(var(--h)*var(--k,.8));aspect-ratio:4/5;margin:0 -1.7vw;opacity:.12}
-.skel-sport{background:var(--stone)}
-.skel-sport .sport-text h3,.skel-sport .sport-text p{color:transparent}
-.skel-tab{display:block;flex:none;width:96px;height:var(--tap)}
+.skel-text{padding-top:var(--s4)}
+.skel-line{display:block;height:.75em;width:72%}
+.skel-text .skel-line{margin-top:7px}
+.skel-line.tiny{width:34%;height:.6em;margin-top:0;margin-bottom:10px;opacity:.8}
+.skel-line.short{width:44%}
+.skel-line.price{width:26%;height:.9em;margin-top:var(--s4)}
+.skel-line.title{width:58%;height:1.1em;margin-top:0}
+/* Lead grid: the first skeleton spans two rows like the first card */
+.lead .skel-card:first-child{grid-row:span 2}
+.lead .skel-card:first-child .skel-photo{flex:1;aspect-ratio:auto;min-height:0}
+.season .skel-photo,.season .skel-line{background-color:#bdb7a9;--skel-hi:#d0cabc}
+.season .skel-heading{background-color:#bdb7a9;--skel-hi:#d0cabc}
+.season .skel-text .tiny{display:block}
+/* Headings and intro lines waiting for EXEQRA */
+.skel-heading{width:min(520px,62vw);height:.78em;margin:.08em 0}
+.away .skel-heading{width:min(360px,70vw)}
+[data-collection-heading]:has(.skel-heading){min-width:0}
+[data-intro] .skel-line{width:min(380px,72%);height:.7em;margin-top:.45em;background-color:rgb(247 241 228/.14);--skel-hi:rgb(247 241 228/.26)}
+.skel-count{width:96px;height:.8em}
+[data-skel-one] .skel-count{margin:0 0 var(--s4)}
+/* Hero line-up: faint jersey silhouettes in the places the featured jerseys take */
+.skel-hero{opacity:1;background-color:rgb(247 241 228/.11);-webkit-mask:var(--jersey-mask) center bottom/contain no-repeat;mask:var(--jersey-mask) center bottom/contain no-repeat}
+.lineup .skel-hero{opacity:1;background:rgb(247 241 228/.12);position:relative;flex:none;height:calc(var(--h)*var(--k,.8));aspect-ratio:4/5;margin:0 -1.7vw}
+/* Sport tiles while loading: same palette as the loaded tiles, with a title line and a jersey silhouette */
+.skel-sport .sport-text{display:flex;flex-direction:column;gap:var(--s3)}
+.skel-sport .sport-name{width:min(56%,260px);height:clamp(1.1rem,2.3vw,2.2rem)}
+.skel-sport:first-child .sport-name{height:clamp(1.6rem,1rem + 2.8vw,3.6rem);width:min(62%,400px)}
+.skel-sport .sport-meta{width:min(34%,150px);height:.9em}
+.skel-sport .sport-photo .skel-shape{position:absolute;left:12%;right:12%;top:6%;bottom:0;-webkit-mask:var(--jersey-mask) center bottom/contain no-repeat;mask:var(--jersey-mask) center bottom/contain no-repeat}
+.skel-sport:nth-child(3n+1) .skel-line,.skel-sport:nth-child(3n+1) .skel-shape{background-color:rgb(16 15 13/.10);--skel-hi:rgb(247 241 228/.28)}
+.skel-sport:nth-child(3n) .skel-line,.skel-sport:nth-child(3n) .skel-shape{background-color:rgb(247 241 228/.08);--skel-hi:rgb(247 241 228/.16)}
+/* Listing tabs and filter sidebar */
+.skel-tab{display:block;flex:none;width:104px;height:var(--tap)}
+.skel-tab:first-child{width:76px}
+.skel-tab:nth-child(3){width:88px}
+.skel-facets{padding-top:var(--s2)}
+.skel-facet{padding:var(--s4) 0 var(--s5)}
+.skel-facet .skel-line.head{width:38%;height:.9em;margin-bottom:var(--s4)}
+.skel-facet .skel-line.opt{width:64%;height:.75em;margin-top:14px}
+.skel-facet .skel-line.opt:nth-child(odd){width:52%}
+.skel-facet:nth-child(3) .skel-line.opt,.skel-facet:nth-child(4) .skel-line.opt{width:40%}
+/* One India and Find your team */
+.india-photos .skel-india{position:absolute;bottom:4%;background-color:rgb(247 241 228/.07)}
+.india-photos .skel-india.back{right:0;top:0;bottom:0;aspect-ratio:4/5}
+.india-photos .skel-india.front{z-index:1;left:6%;width:36%;aspect-ratio:4/5;bottom:6%}
+.india-photos .skel-india.front~.front{z-index:2;left:27%;width:38%}
+[data-india-list] .skel-line{height:1.1em;width:min(300px,80%);margin-top:var(--s5);background-color:rgb(247 241 228/.09);--skel-hi:rgb(247 241 228/.17)}
+[data-india-list] .skel-line:first-child{margin-top:var(--s6)}
+[data-teams] .skel-line{height:clamp(2rem,4.6vw,4.2rem);width:min(560px,84%);margin-top:var(--s3);background-color:rgb(16 15 13/.10);--skel-hi:rgb(247 241 228/.30)}
+[data-teams] .skel-line:nth-child(2){width:min(440px,66%)}
+[data-teams] .skel-line:nth-child(3){width:min(500px,74%)}
+.teams-photo .skel-team{position:absolute;inset:12% 14% 0;background-color:rgb(16 15 13/.08)}
+/* Away days rail */
 .rail .rail-skel{flex:none;width:clamp(220px,25vw,340px)}
-.away .rail .rail-skel{width:clamp(220px,25vw,340px)}
-[data-teams] .skel-line,[data-india-list] .skel-line{height:clamp(2rem,5vw,4.5rem);width:min(520px,80%);margin-top:var(--s3)}
-[data-india-list] .skel-line{height:28px;opacity:.25}
+/* Collections index tiles */
+.skel-tile .skel-line{margin-top:var(--s2)}
+.skel-tile .skel-line.title{margin-top:0}
 .menu [data-team-chips]:empty,.search [data-team-chips]:empty{min-height:var(--tap)}
 .foot-collections{margin-top:var(--s4)}
 .foot-collections a{display:block;padding:7px 0;color:var(--soft);transition:color .2s}
@@ -1077,4 +1124,5 @@ input[aria-invalid]{border-color:var(--red)!important}
 @media (hover:hover){.collection-tile:hover img{transform:scale(1.03)}.collection-tile:hover h2{color:var(--gold-ink,inherit)}}
 @media (max-width:899px){.collections-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6) var(--gutter)}}
 @media (max-width:599px){.collections-grid{grid-template-columns:1fr}}
-@media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -7vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}}
+@media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -7vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}.skel-sport:first-child .sport-name{height:9vw}}
+@media (prefers-reduced-motion:reduce){.skel-photo,.skel-line,.skel-tab,.skel-shape{background-image:none}}
