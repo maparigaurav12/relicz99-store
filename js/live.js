@@ -2,6 +2,7 @@
 // once the page runs, every jersey list, price and detail comes from EXEQRA. If EXEQRA doesn't answer, the page says so and offers to try again.
 import { esc, money, onSale, priceHTML, flagHTML, orderForm, initials } from './shared.js';
 import { $, $$, root, catalog, retryCatalog, cardHTML } from './ui.js';
+import * as exeqraApi from './exeqra.js';
 import { queryProductDetail, queryMoreReviews, toProduct, toMedia, toReview, toReviews, merge } from './exeqra.js';
 import { syncSaved } from './wishlist.js';
 
@@ -379,8 +380,37 @@ function showRelated(data) {
   }
 }
 
+
+/* Listing and collection pages read their jerseys 20 at a time themselves, so the shared parts (team chips, menu counts,
+   footer collections) come from light requests here instead of the whole catalogue with photos. */
+async function hydratePaged(api) {
+  const listing = Boolean($('script[src*="js/listing.js"]'));
+  let ctx, facets;
+  try {
+    [ctx, facets] = await Promise.all([api.listingContext(), api.listingFacets({})]);
+  } catch {
+    if (listing) return; // listing.js shows its own error and Try again
+    return;
+  }
+  const { categories, collections } = ctx, products = facets.products;
+  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamHref(t)) + '">' + esc(t.name) + '</a>').join('');
+  $$('[data-team-chips]').forEach(box => { box.innerHTML = chips; box.removeAttribute('aria-busy'); });
+  const menu = $('#menu nav[aria-label="Mobile"]');
+  if (menu) {
+    const here = location.pathname, tops = topCategories(categories);
+    const counts = await Promise.all(tops.map(c => api.countListing({ sport: c.name }).catch(() => null)));
+    const rows = [...tops.map((c, i) => [sportHref(c.slug), c.label || c.name, counts[i]]), [root + 'jerseys/', 'All jerseys', facets.total], [root + 'collections/', 'Collections', null]];
+    menu.innerHTML = rows.map(([href, label, n]) => '<a href="' + esc(href) + '"' + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
+  }
+  $$('[data-foot-collections]').forEach(box => {
+    box.innerHTML = collections.filter(c => c.slug).map(c => '<a href="' + root + 'collections/?slug=' + encodeURIComponent(c.slug) + '">' + esc(c.name || c.slug) + '</a>').join('');
+    box.hidden = !box.children.length;
+  });
+}
+
 export async function start(t) {
   tools = t || {};
+  if ($('script[src*="js/listing.js"], script[src*="js/collection.js"]')) return hydratePaged(exeqraApi);
   if (tools.page) await startProduct(tools).catch(() => {});
   await hydrate();
   if (tools.page?.product?.awaitingLive) { // EXEQRA didn't answer: don't leave the price placeholder or let a stale price be ordered

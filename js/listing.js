@@ -3,11 +3,11 @@ import { esc, money, normalise, searchItems, waLink, requestMessage, requestLabe
 import { $, $$, root, catalog, exeqra, cardHTML } from './ui.js';
 
 const grid = $('[data-grid]'), form = $('[data-filters]'), dialog = $('#filters');
-let cards = []; // drawn from EXEQRA by connect(); the page is built with loading skeletons only
+let loaded = false, failed = false, total = 0;
+let cards = []; // drawn from EXEQRA by connect(), 20 at a time; the page is built with loading skeletons only
 const KEYS = ['team', 'kit', 'season', 'colour', 'price', 'size'];
 let query = '', order = '';
 const sportParam = (new URLSearchParams(location.search).get('sport') || '').trim(); // /jerseys/?sport=<slug> lists one EXEQRA category
-let liveMatch = null; // slugs EXEQRA says match the current search and filters
 
 const sortBox = $('[data-sort]'), sortOpen = $('.sort-open'), sortMenu = $('.sort-menu'), options = $$('[role=option]', sortMenu);
 let at = 0;
@@ -48,13 +48,7 @@ const plural = n => n + (n === 1 ? ' jersey' : ' jerseys');
 
 function render() {
   const picked = Object.fromEntries(KEYS.map(k => [k, form ? $$('input[name=' + k + ']:checked', form).map(i => i.value) : []]));
-  let shown = query ? searchItems(cards, query) : cards;
-  if (liveMatch) { const local = new Set(shown); shown = cards.filter(c => query ? local.has(c) || liveMatch.has(c.slug) : !c.live || liveMatch.has(c.slug)); }
-  shown = shown.filter(c => KEYS.every(k => has(c, k, picked[k])));
-  const compare = { new: (a, b) => (b.created || 0) - (a.created || 0) || a.i - b.i, low: (a, b) => a.price - b.price || a.i - b.i, high: (a, b) => b.price - a.price || a.i - b.i, az: (a, b) => a.name.localeCompare(b.name) }[order] || ((a, b) => a.i - b.i);
-  const visible = new Set(shown);
-  cards.forEach(c => { c.el.hidden = !visible.has(c); });
-  grid.append(...[...cards].sort(compare).map(c => c.el));
+  const shown = cards;
 
   const chips = [...(query ? [['q', query, 'Search: ' + query]] : []), ...KEYS.flatMap(k => picked[k].map(v => [k, v, k === 'price' ? '₹' + Number(v).toLocaleString('en-IN') : v]))];
   const active = $('[data-active]');
@@ -73,9 +67,9 @@ function render() {
   setPicked($('[data-filter-count]'), filters);
   KEYS.forEach(k => setPicked($('[data-group=' + k + '] [data-picked]'), picked[k].length));
   $$('[data-clear-all]').forEach(b => { b.hidden = !chips.length; });
-  if (cards.some(c => c.live)) $('[data-count]').textContent = plural(shown.length);
-  const show = $('[data-show]'); if (show) show.textContent = 'Show ' + plural(shown.length);
-  $('[data-empty]').hidden = shown.length > 0 || !cards.some(c => c.live);
+  if (loaded) $('[data-count]').textContent = plural(total);
+  const show = $('[data-show]'); if (show) show.textContent = 'Show ' + plural(total);
+  $('[data-empty]').hidden = shown.length > 0 || !loaded || failed;
   grid.hidden = !shown.length;
   if (!shown.length) {
     $('[data-empty-text]').textContent = query ? 'We don’t list anything for “' + query + '”' + (filters ? ' with these filters.' : ' yet. We may still be able to find it for you.') : 'Remove a filter to see more jerseys.';
@@ -86,7 +80,7 @@ function render() {
   setRequest(ask, query, ask.dataset.sport);
 }
 const remember = () => { try { sessionStorage.setItem('last-list', location.href); } catch {} };
-function apply() { liveMatch = null; toURL(); render(); remember(); askLive(); }
+function apply() { toURL(); remember(); reload(); }
 
 form?.addEventListener('change', apply);
 form?.addEventListener('submit', e => e.preventDefault());
@@ -176,22 +170,7 @@ sortBox.addEventListener('focusout', e => { if (isOpen() && e.relatedTarget && !
 
 fromURL(); render(); remember();
 
-/* Live catalogue: the page works straight away from what was built, then EXEQRA's prices, stock and matches take over */
-let live = null, asked = 0; // live: { api, sport } once the live catalogue has loaded
-async function askLive() {
-  const turn = ++asked;
-  if (!live) return;
-  const picked = k => $$('input[name=' + k + ']:checked', form).map(i => i.value), prices = picked('price').map(Number), sizes = picked('size');
-  if (!query && !prices.length && !sizes.length) return;
-  grid.setAttribute('aria-busy', 'true');
-  let match = null;
-  try { match = (await live.api.matching({ q: query, selectedSizes: sizes, sport: live.sport, minPrice: prices.length ? Math.min(...prices) : undefined, maxPrice: prices.length ? Math.max(...prices) : undefined, sortBy: { low: 'price_asc', high: 'price_desc', new: 'newest', az: 'name' }[order] })).slugs; } catch {}
-  if (turn !== asked) return; // a newer search is already running
-  grid.removeAttribute('aria-busy');
-  liveMatch = match;
-  render();
-}
-/* Facets, tabs, intro and sort options, all from the EXEQRA jerseys on this page */
+/* Facets, tabs, intro and sort options, all from the EXEQRA jerseys in this page's scope (read 20 at a time, without photos) */
 const TEAM_SEARCH_FROM = 6; // a shorter list of teams is quicker to read than to search
 const storeCfg = (() => { try { return JSON.parse($('#store').textContent); } catch { return {}; } })();
 const aliases = storeCfg.teamAliases || {};
@@ -203,12 +182,12 @@ const tally = values => [...values.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1
 const byName = (a, b) => String(a[0]).localeCompare(b[0]);
 const kitOf = c => c.kit || (c.category === 'Football' ? 'Home' : ''); // a football shirt with no kit named is a home shirt
 function facetValues(key, sizes) {
-  if (key === 'team') return tally(cards.map(c => c.team).filter(Boolean)).sort(byName);
-  if (key === 'kit') return tally(cards.map(kitOf).filter(Boolean)).sort(byName);
-  if (key === 'season') { const all = tally(cards.map(c => c.season).filter(Boolean)); return all.length > 1 ? all.sort((a, b) => String(b[0]).localeCompare(String(a[0]))) : []; }
-  if (key === 'colour') return tally(cards.flatMap(coloursOf)).sort(byName);
-  if (key === 'price') return tally(cards.map(c => c.price)).sort((a, b) => a[0] - b[0]);
-  if (key === 'size') return sizes.map(s => [s, cards.filter(c => c.size.split('|').includes(s)).length]);
+  if (key === 'team') return tally(scope.map(c => c.team).filter(Boolean)).sort(byName);
+  if (key === 'kit') return tally(scope.map(kitOf).filter(Boolean)).sort(byName);
+  if (key === 'season') { const all = tally(scope.map(c => c.season).filter(Boolean)); return all.length > 1 ? all.sort((a, b) => String(b[0]).localeCompare(String(a[0]))) : []; }
+  if (key === 'colour') return tally(scope.flatMap(coloursOf)).sort(byName);
+  if (key === 'price') return tally(scope.map(c => c.price)).sort((a, b) => a[0] - b[0]);
+  if (key === 'size') return sizes.map(s => [s, scope.filter(c => c.size.split('|').includes(s)).length]);
   return [];
 }
 const FACETS = [['team', 'Team'], ['kit', 'Kit'], ['season', 'Season'], ['colour', 'Colour'], ['price', 'Price'], ['size', 'Size']];
@@ -229,19 +208,23 @@ function drawFacets(sizes) {
   if (findText && findBox()) { findBox().value = findText; findTeam(); }
   pickedFirst(); fade();
 }
-const has = (card, key, values) => !values.length || (key === 'price' ? values.includes(String(card.price)) : key === 'colour' ? card.colour.toLowerCase().split(' and ').some(c => values.some(v => v.toLowerCase() === c.trim())) : key === 'size' ? card.size.split('|').some(s => values.includes(s)) : key === 'kit' ? values.includes(kitOf(card)) : values.includes(card[key]));
 
 const sportPages = new Set(storeCfg.sportPages || []);
 const sportHref = slug => root + (sportPages.has(slug) ? slug + '/' : 'jerseys/?sport=' + encodeURIComponent(slug));
 const inCat = (p, c) => p.categoryIds.includes(c.id) || p.category === c.name || p.sport === c.name;
-function drawTabs(data, current) {
+async function drawTabs(ctx, scopeTotal, current) {
   const tabs = $('[data-sport-tabs]');
   if (!tabs) return;
-  const rows = [['jerseys/', 'All', data.products.length, !current], ...data.categories.filter(c => !c.parent).map(c => {
+  const tops = ctx.categories.filter(c => !c.parent);
+  const counts = await Promise.all([
+    current || sportParam ? api.countListing({}).catch(() => null) : scopeTotal,
+    ...tops.map(c => current?.id === c.id ? scopeTotal : api.countListing({ sport: c.name }).catch(() => null))
+  ]);
+  const rows = [['jerseys/', 'All', counts[0], !current], ...tops.map((c, i) => {
     const href = sportPages.has(c.slug) ? c.slug + '/' : 'jerseys/?sport=' + encodeURIComponent(c.slug);
-    return [href, c.label || c.name, data.products.filter(p => inCat(p, c)).length, current?.id === c.id];
+    return [href, c.label || c.name, counts[i + 1], current?.id === c.id];
   })];
-  tabs.innerHTML = rows.map(([href, label, n, on]) => '<a href="' + root + href + '"' + (on ? ' aria-current="page"' : '') + '>' + esc(label) + ' <span>' + n + '</span></a>').join('');
+  tabs.innerHTML = rows.map(([href, label, n, on]) => '<a href="' + root + href + '"' + (on ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : ' <span>' + n + '</span>') + '</a>').join('');
   tabs.removeAttribute('aria-busy');
   const tab = $('[aria-current]', tabs);
   if (tab) tabs.scrollLeft = tab.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;
@@ -268,42 +251,143 @@ function drawSort(items) {
   if (!varies && (order === 'low' || order === 'high')) setOrder('');
 }
 
-let loaded = false;
+let scope = []; // every jersey in this page's sport, as light facet records
+let page = 0, done = false, busy = false, turn = 0, moreFailed = false;
+let api = null, sportName, sportCat = null, scopeReady = false;
+const PAGE = 20;
+const tabs = $('[data-sport-tabs]');
+const pageSport = tabs?.dataset.sport || '';
+const wanted = pageSport || sportParam;
+const open = (p, all) => p.soldOut ? '' : (p.sizes || all).filter(s => !(p.soldOutSizes || []).includes(s)).join('|');
+let storeSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+
+/* The loader under the grid: a sentinel that loads the next 20 when it scrolls into view, plus a Load more button as a fallback. */
+const more = document.createElement('div');
+more.className = 'list-more';
+more.dataset.listMore = '';
+more.hidden = true;
+more.innerHTML = '<p class="list-more-status" role="status" data-more-status></p><button type="button" class="btn btn-line" data-load-more hidden>Load more jerseys</button>';
+grid.after(more);
+const moreStatus = $('[data-more-status]', more), loadMore = $('[data-load-more]', more);
+loadMore.addEventListener('click', () => { moreFailed = false; next(); });
+const watcher = 'IntersectionObserver' in window ? new IntersectionObserver(entries => { if (entries.some(e => e.isIntersecting) && !moreFailed) next(); }, { rootMargin: '600px 0px' }) : null;
+watcher?.observe(more);
+const nearView = () => { const r = more.getBoundingClientRect(); return r.top < innerHeight + 600 && r.bottom > -600; };
+function showMore() {
+  const waiting = loaded && !failed && !done && cards.length > 0;
+  more.hidden = !waiting && !moreFailed;
+  moreStatus.textContent = moreFailed ? 'More jerseys didn’t load.' : busy && page > 0 ? 'Loading more jerseys…' : '';
+  more.classList.toggle('is-loading', busy && page > 0 && !moreFailed);
+  loadMore.hidden = !moreFailed && !(waiting && (!watcher || !busy));
+  loadMore.textContent = moreFailed ? 'Try again' : 'Load more jerseys';
+  const band = $('[data-request]');
+  if (band && loaded) band.hidden = !done || !cards.length; // the request band comes after every matching jersey
+}
+const filtersNow = () => {
+  const picked = k => form ? $$('input[name=' + k + ']:checked', form).map(i => i.value) : [];
+  return { sport: sportName, teams: picked('team'), kits: picked('kit'), seasons: picked('season'), colours: picked('colour'), prices: picked('price'), sizes: picked('size') };
+};
+function addCards(products) {
+  const seen = new Set(cards.map(c => c.slug));
+  const fresh = products.filter(p => !seen.has(p.slug) && seen.add(p.slug));
+  const box = document.createElement('div');
+  box.innerHTML = fresh.map(p => cardHTML(p, '(min-width:1000px) 26vw, (min-width:700px) 33vw, 50vw', true)).join('');
+  const els = [...box.children];
+  grid.append(...els);
+  els.forEach((el, i) => {
+    const p = fresh[i];
+    cards.push({ el, i: cards.length, ...el.dataset, id: Number(el.dataset.id), price: p.price, live: true, slug: p.slug, size: open(p, storeSizes), category: p.category, created: Date.parse(p.createdAt || '') || 0 });
+  });
+  grid.classList.toggle('pair', cards.length < 3);
+}
+async function fetchPage(n, mine) {
+  const res = await api.queryListing({ filters: filtersNow(), q: query, sort: order, page: n, limit: PAGE }, { retry: true });
+  if (mine !== turn) return false; // a newer search, filter or sort is already running
+  addCards(res.products);
+  page = n;
+  total = res.total;
+  done = res.received < PAGE || n * PAGE >= total;
+  return true;
+}
+async function next() {
+  if (!loaded || done || busy || failed || moreFailed) return;
+  busy = true;
+  const mine = turn;
+  showMore();
+  try {
+    await fetchPage(page + 1, mine);
+  } catch {
+    if (mine === turn) moreFailed = true;
+  }
+  if (mine !== turn) return;
+  busy = false;
+  render();
+  syncSaved();
+  showMore();
+  if (!done && !moreFailed && nearView()) setTimeout(() => { if (mine === turn) next(); }, 0); // the sentinel is still in view: keep going
+}
+async function reload() {
+  if (!api || !scopeReady) return;
+  const mine = ++turn;
+  busy = true; failed = false; moreFailed = false; done = false; page = 0;
+  cards = [];
+  grid.innerHTML = '';
+  grid.setAttribute('aria-busy', 'true');
+  grid.hidden = false;
+  $('[data-empty]').hidden = true;
+  showMore();
+  try {
+    if (sportName !== '__none__') await fetchPage(1, mine); else { total = 0; done = true; }
+  } catch {
+    if (mine !== turn) return;
+    busy = false; failed = true; loaded = true;
+    grid.removeAttribute('aria-busy');
+    grid.innerHTML = '';
+    showMore();
+    showListError();
+    return;
+  }
+  if (mine !== turn) return;
+  busy = false; loaded = true;
+  grid.removeAttribute('aria-busy');
+  $('[data-list-error]')?.remove();
+  render();
+  syncSaved();
+  showMore();
+  if (!done && nearView()) next();
+}
+function showListError() {
+  if ($('[data-list-error]')) return;
+  grid.insertAdjacentHTML('beforebegin', '<div class="empty catalog-error" data-list-error role="alert"><h2>Jerseys couldn’t load</h2><p>The jerseys come straight from our store catalogue, which isn’t answering right now. Check your connection and try again.</p><div class="ctas"><button type="button" class="btn" data-list-retry>Try again</button></div></div>');
+  $('[data-list-retry]').onclick = () => { $('[data-list-error]')?.remove(); connect(); };
+}
+
 async function connect() {
-  let data;
-  try { data = await catalog(); } catch { $('[data-count]').textContent = ''; grid.innerHTML = ''; return; } // live.js shows the error and its Try again button, which fires 'catalog' when it works
-  const api = await exeqra;
-  const open = (p, all) => p.soldOut ? '' : (p.sizes || all).filter(s => !(p.soldOutSizes || []).includes(s)).join('|');
-  const tabs = $('[data-sport-tabs]');
-  const pageSport = tabs?.dataset.sport || '';
-  const wanted = pageSport || sportParam;
-  const cat = wanted ? data.categories.find(c => c.slug === wanted || c.name.toLowerCase() === wanted.toLowerCase()) : null;
-  const items = wanted ? (cat ? data.products.filter(p => inCat(p, cat)) : []) : data.products;
-  if (!pageSport && sportParam && cat) { // a category listed through ?sport= takes its name as the heading
-    const title = (cat.label || cat.name) + ' jerseys';
+  try { api = await exeqra; if (!api) throw new Error('EXEQRA is not set up'); } catch { return; }
+  let ctx, facets;
+  try {
+    ctx = await api.listingContext();
+    sportCat = wanted ? ctx.categories.find(c => c.slug === wanted || c.name.toLowerCase() === wanted.toLowerCase()) : null;
+    sportName = wanted ? (sportCat ? sportCat.name : '__none__') : undefined;
+    facets = sportName === '__none__' ? { products: [], total: 0 } : await api.listingFacets({ sport: sportName });
+  } catch { grid.innerHTML = ''; grid.removeAttribute('aria-busy'); $('[data-count]').textContent = ''; showListError(); return; }
+  storeSizes = storeCfg.sizes || storeSizes;
+  scope = facets.products.map(p => ({ ...p, size: open(p, storeSizes) }));
+  if (!pageSport && sportParam && sportCat) { // a category listed through ?sport= takes its name as the heading
+    const title = (sportCat.label || sportCat.name) + ' jerseys';
     $('[data-list-title]').textContent = title;
     const crumb = $('.crumbs [aria-current]'); if (crumb) crumb.textContent = title;
     document.title = title + ' | ' + ($('meta[property="og:site_name"]')?.content || 'Relicz99');
-    const ask = $('[data-request-ask]'); if (ask) ask.dataset.sport = cat.name;
+    const ask = $('[data-request-ask]'); if (ask) ask.dataset.sport = sportCat.name;
   }
-  grid.innerHTML = items.map(p => cardHTML(p, '(min-width:1000px) 26vw, (min-width:700px) 33vw, 50vw', true)).join('');
-  grid.removeAttribute('aria-busy');
-  grid.classList.toggle('pair', items.length < 3);
-  cards = $$('.card', grid).map((el, i) => ({ el, i, ...el.dataset, id: Number(el.dataset.id), price: Number(el.dataset.price) }));
-  const byId = new Map(items.map(p => [p.id, p]));
-  cards.forEach(c => { const p = byId.get(c.id); Object.assign(c, { live: true, slug: p.slug, price: p.price, size: open(p, data.store.sizes), category: p.category, created: Date.parse(p.createdAt || '') || 0 }); });
-  const sizes = [...new Set([...data.store.sizes, ...cards.flatMap(c => c.size.split('|').filter(Boolean))])];
+  const sizes = [...new Set([...storeSizes, ...scope.flatMap(c => c.size.split('|').filter(Boolean))])];
   drawFacets(sizes);
-  drawTabs(data, wanted ? cat : null);
-  drawIntro(items, cat);
-  live = { api, sport: cat?.name || undefined };
+  drawTabs(ctx, facets.total, wanted ? sportCat : null);
+  drawIntro(scope, sportCat);
   fromURL();
-  drawSort(items);
-  render();
-  askLive();
-  syncSaved();
-  loaded = true;
+  drawSort(scope);
+  scopeReady = true;
+  await reload();
 }
-document.addEventListener('catalog', () => { if (!loaded) connect(); });
 if (exeqra) connect().catch(() => {});
 addEventListener('pageshow', remember);

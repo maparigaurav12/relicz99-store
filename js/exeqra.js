@@ -299,3 +299,116 @@ export async function matching(filters) {
   const list = (await everyPage(page => queryFacetedProducts({ ...filters, page }))).map(toProduct);
   return { slugs: new Set(list.map(p => p.slug)), list };
 }
+
+/* Listing pages: at most 20 jerseys per request, paged with EXEQRA's page/limit, sorted and filtered by EXEQRA itself. */
+export const LIST_LIMIT = 20;
+export const LIST_SORTS = {
+  '': [{ field: 'display_order', dir: 'asc' }],
+  new: [{ field: '_createdAt', dir: 'desc' }, { field: 'display_order', dir: 'asc' }],
+  low: [{ field: 'selling_price', dir: 'asc' }, { field: 'display_order', dir: 'asc' }],
+  high: [{ field: 'selling_price', dir: 'desc' }, { field: 'display_order', dir: 'asc' }],
+  az: [{ field: 'product_name', dir: 'asc' }, { field: 'display_order', dir: 'asc' }]
+};
+const LIST_INCLUDE = {
+  product_media: { select: ['media_url', 'thumbnail_url', 'alt_text', 'media_type', 'is_primary', 'display_order', 'is_active'], sort: byOrder, limit: 20 },
+  product_variants: { select: ['variant_id', 'sku', 'size', 'color', 'selling_price', 'compare_at_price', 'available_quantity', 'stock_status', 'is_active', 'display_order'], sort: byOrder, limit: 20 },
+  product_category_mappings: { select: ['category_id', 'is_primary', 'display_order'], limit: 10 },
+  product_collection_items: { select: ['collection_id', 'display_order'], limit: 20 }
+};
+const activeOnly = () => [{ field: 'is_active', op: 'eq', value: true }];
+const pageOf = n => Math.max(1, Math.floor(Number(n) || 1));
+const capOf = n => Math.min(LIST_LIMIT, Math.max(1, Math.floor(Number(n) || LIST_LIMIT)));
+// A colour filter names one colour; EXEQRA stores "Blue and red" for two-colour shirts, so match the colour as a whole part.
+const colourMatch = c => ({ or: [{ field: 'color', op: 'eq', value: String(c).trim() }, { field: 'color', op: 'starts_with', value: String(c).trim() + ' and ' }, { field: 'color', op: 'contains', value: ' and ' + String(c).trim() }] });
+function kitMatch(kits) {
+  const ors = kits.map(k => eq('kit', k));
+  if (kits.includes('Home')) ors.push({ and: [{ field: 'kit', op: 'not_exists' }, eq('sport', 'Football')] }); // a football shirt with no kit named is a home shirt
+  return ors.length === 1 ? ors[0] : { or: ors };
+}
+// The EXEQRA where clause for the filters on a listing page.
+export function listingWhere({ sport, categoryId, teams = [], kits = [], seasons = [], colours = [], prices = [], sizes = [], collectionId, productIds } = {}) {
+  const and = activeOnly();
+  if (sport) and.push(eq('sport', sport));
+  if (categoryId) and.push({ reverse: 'product_category_mappings', some: eq('category_id', categoryId) });
+  if (collectionId) and.push({ reverse: 'product_collection_items', some: eq('collection_id', collectionId) });
+  if (productIds) and.push({ field: 'product_id', op: 'in', value: productIds });
+  if (teams.length) and.push({ field: 'team_name', op: 'in', value: teams });
+  if (kits.length) and.push(kitMatch(kits));
+  if (seasons.length) and.push({ field: 'season', op: 'in', value: seasons });
+  if (colours.length) and.push(colours.length === 1 ? colourMatch(colours[0]) : { or: colours.map(colourMatch) });
+  if (prices.length) and.push({ field: 'selling_price', op: 'in', value: prices.map(Number) });
+  if (sizes.length) and.push({ reverse: 'product_variants', some: { and: [{ field: 'size', op: 'in', value: sizes }, { field: 'available_quantity', op: 'gt', value: 0 }, eq('is_active', true)] } });
+  return { and };
+}
+const listContext = async () => {
+  const [cats, cols] = await Promise.all([
+    queryPublicView(view('categories'), { select: ['category_id', 'category_name', 'slug', 'description', 'category_image_url', 'display_order', 'parent_category_id'], sort: byOrder, limit: LIST_LIMIT }, { retry: true }),
+    queryPublicView(view('collections'), { select: ['collection_id', 'collection_name', 'slug', 'description', 'banner_image_url', 'display_order'], sort: byOrder, limit: LIST_LIMIT }, { retry: true }).catch(() => ({ records: [] }))
+  ]);
+  const categories = cats.records.map(r => r.data).filter(c => c.category_id && c.category_name).sort(inOrderSort).map(c => ({ id: c.category_id, name: c.category_name, slug: c.slug || '', label: c.category_name, description: c.description || '', image: safeURL(c.category_image_url), parent: c.parent_category_id || '' }));
+  const collections = cols.records.map(r => r.data).filter(c => c.collection_id).sort(inOrderSort).map(c => ({ id: c.collection_id, name: c.collection_name || '', slug: c.slug || '', description: c.description || '', banner: safeURL(c.banner_image_url) }));
+  return { categories, collections, byCat: new Map(categories.map(c => [c.id, c])), byCol: new Map(collections.map(c => [c.id, c])) };
+};
+let contextPromise;
+export function listingContext() { contextPromise ||= listContext().catch(e => { contextPromise = undefined; throw e; }); return contextPromise; }
+const usable = r => r.data.is_active !== false && !/INACTIVE|ARCHIVED|DRAFT/i.test(r.data.product_status || '');
+const toCatalog = (records, ctx) => records.filter(usable).map(r => catalogProduct(r, { categories: ctx.byCat, collections: ctx.byCol, store: getStoreConfig() })).filter(Boolean);
+
+// One page (at most 20) of a listing, filtered and sorted by EXEQRA.
+export async function queryListing({ filters = {}, q = '', sort = '', page = 1, limit = LIST_LIMIT } = {}, options) {
+  const ctx = await listingContext();
+  const res = await queryPublicView(view('products'), {
+    q: q || undefined,
+    where: listingWhere(filters),
+    include: LIST_INCLUDE,
+    sort: LIST_SORTS[sort] || LIST_SORTS[''],
+    page: pageOf(page), limit: capOf(limit)
+  }, options);
+  return { products: toCatalog(res.records, ctx), total: res.total ?? res.records.length, page: res.page ?? pageOf(page), limit: res.limit ?? capOf(limit), received: res.records.length };
+}
+
+// Lightweight facet data (no photos) for the jerseys in scope, 20 records per request, so filter options cover every jersey and not just the first page.
+export async function listingFacets({ sport } = {}) {
+  const ctx = await listingContext();
+  const records = [];
+  let total = 0;
+  for (let page = 1; page <= 50; page++) {
+    const r = await queryPublicView(view('products'), {
+      where: listingWhere({ sport }),
+      select: ['product_id', 'product_name', 'slug', 'team_name', 'kit', 'season', 'color', 'selling_price', 'sport', 'jersey_version', 'display_order', 'primary_image_url'],
+      include: { product_variants: { select: ['size', 'available_quantity', 'stock_status', 'is_active'], limit: 20 }, product_category_mappings: { select: ['category_id'], limit: 10 } },
+      sort: byOrder, page, limit: LIST_LIMIT
+    }, { retry: true });
+    records.push(...r.records);
+    total = r.total ?? records.length;
+    if (r.records.length < LIST_LIMIT || records.length >= total) break;
+  }
+  return { products: toCatalog(records, ctx), total };
+}
+// How many jerseys EXEQRA lists for a sport (or all), asked with a one-record request.
+export async function countListing(filters = {}) {
+  const r = await queryPublicView(view('products'), { where: listingWhere(filters), select: ['product_id'], limit: 1 }, { retry: true });
+  return r.total ?? r.records.length;
+}
+
+// One page of a curated collection, in the order set on the collection: the collection items give the page's product ids, then those jerseys are read.
+export async function queryCollectionPage(slug, { page = 1, limit = LIST_LIMIT } = {}) {
+  const ctx = await listingContext();
+  const found = await queryPublicView(view('collections'), { where: eq('slug', slug), select: ['collection_id', 'collection_name', 'slug', 'description', 'banner_image_url', 'meta_title', 'meta_description'], limit: 1 }, { retry: true });
+  const collection = found.records[0]?.data;
+  if (!collection) return { notFound: true, collection: null, products: [], total: 0 };
+  const size = capOf(limit);
+  const items = await queryPublicView(view('collectionItems'), { where: eq('collection_id', collection.collection_id), select: ['product_id', 'display_order'], sort: byOrder, page: pageOf(page), limit: size }, { retry: true });
+  const ids = items.records.map(r => r.data.product_id).filter(Boolean);
+  let products = [];
+  if (ids.length) {
+    const res = await queryPublicView(view('products'), { where: listingWhere({ productIds: ids }), include: LIST_INCLUDE, limit: size }, { retry: true });
+    const at = new Map(ids.map((id, i) => [id, i]));
+    products = toCatalog(res.records, ctx).sort((a, b) => (at.get(a.productId) ?? 1e6) - (at.get(b.productId) ?? 1e6));
+  }
+  return { notFound: false, collection, products, total: items.total ?? ids.length, received: ids.length, page: pageOf(page), limit: size };
+}
+export async function collectionCount(collectionId) {
+  const r = await queryPublicView(view('collectionItems'), { where: eq('collection_id', collectionId), select: ['product_id'], limit: 1 }, { retry: true });
+  return r.total ?? r.records.length;
+}
