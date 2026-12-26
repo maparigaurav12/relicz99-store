@@ -128,7 +128,7 @@ p,dd{text-wrap:pretty}
 .sport-photo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;transition:transform .7s var(--ease)}
 .sport.football img{top:-19%;height:132%;object-position:78% 0}
 .sport.cricket img{top:4%;left:-14%;width:128%;max-width:none;height:auto}
-.sport img.bleed{object-fit:cover;object-position:50% 100%;mask-image:linear-gradient(transparent,#000 16%)}
+.sport.formula-1 img,.sport img.bleed{object-fit:cover;object-position:50% 100%;mask-image:linear-gradient(transparent,#000 16%)}
 .sport:not(.football)>.arrow{display:none}
 .sport>.arrow{position:absolute;right:var(--s5);top:var(--s5);z-index:1;width:28px;height:28px}
 @media (hover:hover){.sport:hover img{transform:scale(1.03)}}
