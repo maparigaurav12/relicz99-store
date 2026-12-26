@@ -16,17 +16,21 @@ export function readConfig(env = process.env) {
       baseUrl,
       token: env.EXEQRA_API_TOKEN.trim(),
       workspaceId: env.EXEQRA_WORKSPACE_ID.trim(),
+      usersIngestUrl: env.EXEQRA_USERS_INGEST_URL?.trim() || 'https://api.exeqra.com/api/ingest/collections/ck_6eb168cf05cdbb27',
+      // Temporary fallback requested by owner; regenerate & move to EXEQRA_USERS_INGEST_TOKEN env var
+      usersIngestToken: env.EXEQRA_USERS_INGEST_TOKEN?.trim() || env.EXEQRA_USERS_INGESTION_TOKEN?.trim() || 'col_47fc25e4f2dbae7e13782ebcfd90334a77b5b06367473c81bcfed93ae719dc1c',
       collections: {
-        users: env.EXEQRA_USERS_COLLECTION || 'users',
-        orders: env.EXEQRA_ORDERS_COLLECTION || 'orders',
-        orderItems: env.EXEQRA_ORDER_ITEMS_COLLECTION || 'order_items',
+        users: env.EXEQRA_USERS_COLLECTION || 'cmy4rvhm500bgqp07qku6jauo',
+        ledger: env.EXEQRA_LEDGER_COLLECTION || 'cmy4ryatf00c4qp07lbneitxc',
+        orders: env.EXEQRA_ORDERS_COLLECTION || 'cmy4e8iy200b7on07yx9ux0ni',
+        orderItems: env.EXEQRA_ORDER_ITEMS_COLLECTION || 'cmy4eayoq00cdon07vqd9gg8g',
         products: env.EXEQRA_PRODUCTS_COLLECTION || 'products',
         variants: env.EXEQRA_VARIANTS_COLLECTION || 'product_variants',
         reviews: env.EXEQRA_REVIEWS_COLLECTION || 'product_reviews',
         reviewMedia: env.EXEQRA_REVIEW_MEDIA_COLLECTION || 'review_media'
       }
     },
-    enquiry: { EXEQRA_ORDER_INGEST_TOKEN: env.EXEQRA_ORDER_INGEST_TOKEN || '', EXEQRA_WHATSAPP_WORKFLOW_URL: env.EXEQRA_WHATSAPP_WORKFLOW_URL || '' },
+    enquiry: { EXEQRA_ORDER_INGEST_TOKEN: env.EXEQRA_ORDER_INGEST_TOKEN || env.EXEQRA_ORDER_INGESTION_TOKEN || '', EXEQRA_WHATSAPP_WORKFLOW_URL: env.EXEQRA_WHATSAPP_WORKFLOW_URL || env.EXEQRA_ORDER_INGESTION_URL || '' },
     reviews: { source: env.REVIEW_SOURCE?.trim() || '', mediaHosts: list(env.REVIEW_MEDIA_HOSTS).map(h => h.toLowerCase()) }
   };
 }

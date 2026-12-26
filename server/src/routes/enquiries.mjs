@@ -115,9 +115,9 @@ export async function recordEnquiry(request, { env = process.env, fetch = global
     if (request.method !== 'POST') throw new HttpError(405, 'method', 'Not allowed.');
     const body = await readJSON(request);
     const enquiry = buildEnquiry(body);
-    const token = env.EXEQRA_ORDER_INGEST_TOKEN?.trim();
+    const token = env.EXEQRA_ORDER_INGEST_TOKEN?.trim() || env.EXEQRA_ORDER_INGESTION_TOKEN?.trim(); // the owner named it EXEQRA_ORDER_INGESTION_TOKEN in Vercel
     if (!token) throw new HttpError(503, 'not_configured', 'Recording enquiries isn’t set up yet.');
-    const url = env.EXEQRA_WHATSAPP_WORKFLOW_URL?.trim() || DEFAULT_WORKFLOW_URL;
+    const url = env.EXEQRA_WHATSAPP_WORKFLOW_URL?.trim() || env.EXEQRA_ORDER_INGESTION_URL?.trim() || DEFAULT_WORKFLOW_URL;
     if (!/^https:\/\/[^/\s]+\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new HttpError(503, 'not_configured', 'Recording enquiries isn’t set up yet.');
     limit((request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'visitor');
 

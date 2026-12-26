@@ -5,7 +5,7 @@ export class ExeqraError extends Error {
 const same = s => String(s).toLowerCase().replace(/[\s_-]+/g, '-');
 const PAGE = 100, MAX_PAGES = 10, RELIST = 60_000;
 
-export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, fetch = globalThis.fetch, now = Date.now }) {
+export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, usersIngestUrl, usersIngestToken, fetch = globalThis.fetch, now = Date.now }) {
   async function call(method, path, { query, body } = {}) {
     const url = baseUrl + '/api' + path + (query ? '?' + new URLSearchParams(query) : '');
     let res, data;
@@ -67,6 +67,27 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, fe
     },
     create: async (name, data) => (await call('POST', await at(name), { body: { data } })).record,
     // EXEQRA replaces the whole record on PATCH, so the fields that aren't changing are sent back too.
-    update: async (name, record, changes) => (await call('PATCH', await at(name, '/' + encodeURIComponent(record.id)), { body: { data: { ...record.data, ...changes } } })).record
+    update: async (name, record, changes) => (await call('PATCH', await at(name, '/' + encodeURIComponent(record.id)), { body: { data: { ...record.data, ...changes } } })).record,
+
+    // Workspace API tokens can only read, so Users records are written through the Users Collection Ingest,
+    // which upserts by the unique firebase_uid and only changes the keys that are sent.
+    async upsertUser(record) {
+      if (typeof record?.firebase_uid !== 'string' || !record.firebase_uid.trim()) throw new Error('upsertUser needs a firebase_uid');
+      if (!usersIngestUrl || !usersIngestToken) throw new ExeqraError(503, 'EXEQRA_USERS_INGEST_TOKEN isn’t set, so Users can’t be saved.');
+      let res, data;
+      try {
+        res = await fetch(usersIngestUrl, { method: 'POST', headers: { authorization: 'Bearer ' + usersIngestToken, 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ records: [record] }), redirect: 'error', signal: AbortSignal.timeout(8000) });
+        data = await res.json().catch(() => null);
+      } catch (e) { throw new ExeqraError(0, 'EXEQRA Users ingest didn’t answer: ' + e.name); }
+      if (res.status === 401 || res.status === 403) throw new ExeqraError(res.status, 'EXEQRA refused the Users ingest token (' + res.status + '). It may have been regenerated.');
+      if (!res.ok) throw new ExeqraError(res.status, 'EXEQRA Users ingest failed (' + res.status + ')');
+      // Some ingest answers report per-record failures inside a 200.
+      const failed = data && (data.success === false || data.ok === false || (Array.isArray(data.errors) && data.errors.length) || Number(data.failed) > 0 || Number(data.failedCount) > 0);
+      if (failed) throw new ExeqraError(502, 'EXEQRA Users ingest didn’t save the record');
+      return data;
+    },
+
+    // This shopper's Store Credit Ledger entries, or null when the ledger collection doesn't exist.
+    listLedger(firebaseUid) { return this.list('ledger', { firebase_uid: firebaseUid }); }
   };
 }

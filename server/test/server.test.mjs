@@ -7,13 +7,20 @@ import { readConfig } from '../src/config.mjs';
 import { createExeqraAdmin } from '../src/exeqraAdmin.mjs';
 import { serve } from '../src/node.mjs';
 import { cleanPhone } from '../src/routes/profile.mjs';
-import { TOKEN, WORKSPACE, createMockExeqra } from './mock-exeqra.mjs';
+import { INGEST_PATH, INGEST_TOKEN, TOKEN, WORKSPACE, createMockExeqra } from './mock-exeqra.mjs';
+import { walletOf } from '../src/routes/profile.mjs';
 import { PROJECT, createTokens } from './tokens.mjs';
 
 const SITE = 'https://maparigaurav12.github.io';
 const settings = (extra = {}) => readConfig({ FIREBASE_PROJECT_ID: PROJECT, EXEQRA_BASE_URL: 'https://exeqra.test', EXEQRA_API_TOKEN: TOKEN, EXEQRA_WORKSPACE_ID: WORKSPACE, ALLOWED_ORIGINS: SITE + ',http://localhost:*', ...extra });
 const seed = () => ({
-  users: [{ user_id: 'uid-ravi', full_name: 'Ravi Rao', email: 'ravi@example.com', phone: '+919811111111', default_shipping_address: 'Ravi’s secret address', status: 'ACTIVE' }],
+  users: [{ firebase_uid: 'uid-ravi', full_name: 'Ravi Rao', email: 'ravi@example.com', phone: '+919811111111', default_pincode: '403001' }],
+  ledger: [
+    { entry_id: 'l-1', firebase_uid: 'uid-ravi', amount_inr: 75, entry_type: 'referral', status: 'ACTIVE', description: 'Friend’s first order', created_at: '2026-12-01T10:00:00Z' },
+    { entry_id: 'l-2', firebase_uid: 'uid-ravi', amount_inr: 50, entry_type: 'photo_review', status: 'PENDING', created_at: '2026-12-05T10:00:00Z' },
+    { entry_id: 'l-3', firebase_uid: 'uid-ravi', amount_inr: 100, entry_type: 'birthday', status: 'ACTIVE', expires_at: '2020-01-01T00:00:00Z', created_at: '2019-01-01T10:00:00Z' },
+    { entry_id: 'l-4', firebase_uid: 'UID-RAVI', amount_inr: 999, entry_type: 'campaign', status: 'ACTIVE', created_at: '2026-12-06T10:00:00Z' }
+  ],
   products: [{ product_id: 'p-liv', slug: 'liverpool-26-27', product_name: 'Liverpool 26/27' }, { product_id: 'p-ars', slug: 'arsenal-26-27', product_name: 'Arsenal 26/27' }],
   product_variants: [{ variant_id: 'v-liv-m', product_id: 'p-liv', size: 'M' }, { variant_id: 'v-liv-l', product_id: 'p-liv', size: 'L' }, { variant_id: 'v-ars-m', product_id: 'p-ars', size: 'M' }],
   orders: [
@@ -33,7 +40,7 @@ const seed = () => ({
 
 let mock, tokens, app, logs;
 function start(data = seed(), env) {
-  const s = settings(env);
+  const s = settings({ EXEQRA_USERS_INGEST_TOKEN: INGEST_TOKEN, ...env });
   mock = createMockExeqra(data);
   tokens = createTokens();
   logs = [];
@@ -43,7 +50,9 @@ async function call(method, path, { token = tokens.mint(), body, origin = SITE }
   const res = await app(new Request('https://api.test' + path, { method, headers: { ...(origin && { origin }), ...(token && { authorization: 'Bearer ' + token }), ...(body !== undefined && { 'content-type': 'application/json' }) }, body: body === undefined ? undefined : JSON.stringify(body) }));
   return { status: res.status, headers: res.headers, body: res.status === 204 ? null : await res.json() };
 }
-const user = uid => mock.rows('users').find(u => u.user_id === uid);
+const user = uid => mock.rows('users').find(u => u.firebase_uid === uid);
+const ingests = () => mock.calls.filter(c => c.path === INGEST_PATH);
+const noDirectWrites = () => mock.calls.filter(c => ['POST', 'PATCH', 'PUT'].includes(c.method) && /cmy4rvhm500bgqp07qku6jauo/.test(c.path));
 beforeEach(() => start());
 
 describe('sign-in', () => {
@@ -88,60 +97,106 @@ describe('allowed sites', () => {
 });
 
 describe('profile', () => {
-  test('sync makes one private users record keyed by the Firebase id', async () => {
+  test('sync makes one private users record keyed by the Firebase id, through the Users ingest', async () => {
     const token = tokens.mint({ email: 'asha@example.com', email_verified: true, name: 'Asha Kulkarni' });
-    const r = await call('POST', '/api/me/sync', { token, body: { user_id: 'uid-ravi', status: 'ADMIN', email: 'x@example.com' } });
+    const r = await call('POST', '/api/me/sync', { token, body: { firebase_uid: 'uid-ravi', user_id: 'uid-ravi', email: 'x@example.com' } });
     assert.equal(r.status, 200);
-    assert.deepEqual(user('uid-asha'), { user_id: 'uid-asha', full_name: 'Asha Kulkarni', email: 'asha@example.com', status: 'ACTIVE' });
+    const { created_at, updated_at, ...saved } = user('uid-asha');
+    assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha Kulkarni', display_name: 'Asha Kulkarni', email: 'asha@example.com' });
+    assert.ok(created_at && updated_at);
+    assert.equal(r.body.profile.firebase_uid, 'uid-asha');
+    assert.deepEqual(ingests()[0].body.records.map(x => x.firebase_uid), ['uid-asha']);
+    assert.ok(ingests().every(c => c.authorization === 'Bearer ' + INGEST_TOKEN), 'ingest uses the users ingest token');
     await Promise.all([1, 2, 3].map(() => call('POST', '/api/me/sync', { token, body: {} })));
     assert.equal(mock.rows('users').length, 2);
+    assert.equal(noDirectWrites().length, 0);
   });
   test('two first visits at once make one record', async () => {
     const answers = await Promise.all([1, 2, 3].map(() => call('POST', '/api/me/sync', { body: {} })));
     assert.deepEqual(answers.map(a => a.status), [200, 200, 200]);
     assert.equal(mock.rows('users').length, 2);
   });
-  test('sync takes details from a first checkout but never overwrites edits or status', async () => {
-    await call('POST', '/api/me/sync', { body: { default_shipping_address: 'Flat 2\nPanaji 403001', phone: '98765 43210' } });
+  test('sync takes details from a first checkout but never overwrites edits', async () => {
+    await call('POST', '/api/me/sync', { body: { default_pincode: '403001', phone: '98765 43210' } });
     await call('PATCH', '/api/me/profile', { body: { full_name: 'Asha K' } });
-    await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Google Name', phone_number: '+919000000000' }), body: { default_shipping_address: 'Other' } });
-    assert.deepEqual(user('uid-asha'), { user_id: 'uid-asha', full_name: 'Asha K', phone: '+919876543210', default_shipping_address: 'Flat 2\nPanaji 403001', status: 'ACTIVE' });
+    await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Google Name', phone_number: '+919000000000' }), body: { default_pincode: '110001' } });
+    const { created_at, updated_at, ...saved } = user('uid-asha');
+    assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha K', phone: '+919876543210', default_pincode: '403001' });
   });
-  test('an unverified email isn’t saved, and someone else’s record is never taken over by email', async () => {
+  test('an unverified email isn’t saved, and someone with the same email gets their own record', async () => {
     await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-new', email: 'new@example.com', email_verified: false }), body: {} });
     assert.equal(user('uid-new').email, undefined);
-    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-thief', email: 'ravi@example.com', email_verified: true }), body: {} });
-    assert.equal(r.status, 409);
+    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-other', email: 'ravi@example.com', email_verified: true }), body: {} });
+    assert.equal(r.status, 200);
     assert.equal(user('uid-ravi').full_name, 'Ravi Rao');
-    assert.equal(user('uid-thief'), undefined);
+    assert.equal(user('uid-other').email, 'ravi@example.com');
   });
-  test('edit changes only this shopper’s three fields', async () => {
+  test('edit changes only this shopper’s own fields, sent as a partial upsert', async () => {
     await call('POST', '/api/me/sync', { token: tokens.mint({ email: 'asha@example.com', email_verified: true }), body: {} });
     const before = structuredClone(user('uid-ravi'));
-    const r = await call('PATCH', '/api/me/profile', { body: { user_id: 'uid-ravi', email: 'evil@example.com', status: 'ADMIN', role: 'admin', full_name: ' Asha K ', phone: '098765-43210', default_shipping_address: 'Panaji' } });
+    const r = await call('PATCH', '/api/me/profile', { body: { firebase_uid: 'uid-ravi', user_id: 'uid-ravi', email: 'evil@example.com', referral_code: 'HACK', full_name: ' Asha K ', phone: '098765-43210', default_pincode: '403002', birthday: '1998-04-23' } });
     assert.equal(r.status, 200);
-    assert.deepEqual(user('uid-asha'), { user_id: 'uid-asha', full_name: 'Asha K', email: 'asha@example.com', phone: '+919876543210', default_shipping_address: 'Panaji', status: 'ACTIVE' });
+    const { created_at, updated_at, ...saved } = user('uid-asha');
+    assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha K', email: 'asha@example.com', phone: '+919876543210', default_pincode: '403002', birthday: '1998-04-23' });
+    assert.deepEqual(Object.keys(ingests().at(-1).body.records[0]).sort(), ['birthday', 'default_pincode', 'firebase_uid', 'full_name', 'phone', 'updated_at']);
     assert.deepEqual(user('uid-ravi'), before);
+    assert.equal(noDirectWrites().length, 0);
     const seen = await call('GET', '/api/me/profile');
-    assert.equal(seen.body.profile.user_id, 'uid-asha');
+    assert.equal(seen.body.profile.firebase_uid, 'uid-asha');
     assert.equal(seen.body.profile.phone, '+919876543210');
+    assert.equal(seen.body.profile.birthday, '1998-04-23');
   });
   test('each shopper reads only their own, even when ids differ only by case', async () => {
-    assert.equal((await call('GET', '/api/me/profile?user_id=uid-ravi')).status, 404);
+    assert.equal((await call('GET', '/api/me/profile?firebase_uid=uid-ravi')).status, 404);
     assert.equal((await call('GET', '/api/me/profile', { token: tokens.mint({ sub: 'UID-RAVI' }) })).status, 404);
     assert.equal((await call('GET', '/api/me/profile', { token: tokens.mint({ sub: 'uid-ravi' }) })).body.profile.full_name, 'Ravi Rao');
   });
   test('bad details are refused with a message for each field', async () => {
-    const r = await call('PATCH', '/api/me/profile', { body: { phone: '12345', full_name: 'x'.repeat(101), default_shipping_address: 5 } });
+    const r = await call('PATCH', '/api/me/profile', { body: { phone: '12345', full_name: 'x'.repeat(101), default_pincode: '12', birthday: '2026-02-30' } });
     assert.equal(r.status, 400);
-    assert.deepEqual(Object.keys(r.body.error.fields).sort(), ['default_shipping_address', 'full_name', 'phone']);
-    assert.equal((await call('PATCH', '/api/me/profile', { body: { status: 'ADMIN' } })).status, 400);
+    assert.deepEqual(Object.keys(r.body.error.fields).sort(), ['birthday', 'default_pincode', 'full_name', 'phone']);
+    assert.equal((await call('PATCH', '/api/me/profile', { body: { referral_code: 'X' } })).status, 400);
     assert.equal((await call('PATCH', '/api/me/profile', { body: { full_name: 'x'.repeat(40_000) } })).status, 413);
   });
-  test('a shopper staff have blocked can’t edit, and sync doesn’t unblock them', async () => {
-    start({ ...seed(), users: [{ user_id: 'uid-asha', status: 'BLOCKED' }] });
-    for (const [m, p] of [['POST', '/api/me/sync'], ['PATCH', '/api/me/profile'], ['POST', '/api/reviews']]) assert.equal((await call(m, p, { body: { full_name: 'x', product_id: 'p-liv', rating: 5 } })).status, 403, p);
-    assert.equal(user('uid-asha').status, 'BLOCKED');
+  test('sync and profile return the wallet from the Store Credit Ledger', async () => {
+    const ravi = tokens.mint({ sub: 'uid-ravi' });
+    for (const [m, p] of [['POST', '/api/me/sync'], ['GET', '/api/me/profile']]) {
+      const r = await call(m, p, { token: ravi, body: m === 'POST' ? {} : undefined });
+      assert.equal(r.status, 200, p);
+      assert.equal(r.body.wallet.balanceInr, 75, p); // the expired birthday ₹100 and the other person's ₹999 don't count
+      assert.equal(r.body.wallet.pendingInr, 50, p);
+      assert.deepEqual(r.body.wallet.entries.map(e => [e.entry_id, e.status]), [['l-2', 'PENDING'], ['l-1', 'ACTIVE'], ['l-3', 'EXPIRED']]);
+    }
+    const edit = await call('PATCH', '/api/me/profile', { token: ravi, body: { full_name: 'Ravi R' } });
+    assert.equal(edit.body.wallet.balanceInr, 75);
+    const asha = await call('POST', '/api/me/sync', { body: {} });
+    assert.deepEqual(asha.body.wallet, { balanceInr: 0, pendingInr: 0, entries: [] });
+  });
+  test('without a ledger collection the wallet is left out', async () => {
+    const { ledger, ...rest } = seed();
+    start(rest);
+    const r = await call('POST', '/api/me/sync', { body: {} });
+    assert.equal(r.status, 200);
+    assert.equal('wallet' in r.body, false);
+  });
+  test('wallet balance adds ACTIVE unexpired credit and sums PENDING separately', () => {
+    const now = Date.parse('2026-12-27T00:00:00Z');
+    const w = walletOf([
+      { data: { amount_inr: 75, status: 'ACTIVE', expires_at: '2027-01-01T00:00:00Z' } },
+      { data: { amount_inr: '25', status: 'active' } },
+      { data: { amount_inr: -20, status: 'ACTIVE' } },
+      { data: { amount_inr: 100, status: 'ACTIVE', expires_at: '2026-12-01T00:00:00Z' } },
+      { data: { amount_inr: 50, status: 'PENDING' } },
+      { data: { amount_inr: 30, status: 'REDEEMED' } },
+      { data: { amount_inr: 10, status: 'CANCELLED' } }
+    ], now);
+    assert.deepEqual([w.balanceInr, w.pendingInr], [80, 50]);
+  });
+  test('when the Users ingest refuses, sync fails without revealing the token', async () => {
+    start(seed(), { EXEQRA_USERS_INGEST_TOKEN: 'wrong-ingest-token' });
+    const r = await call('POST', '/api/me/sync', { body: {} });
+    assert.equal(r.status, 502);
+    assert.doesNotMatch(JSON.stringify(r.body) + logs.join(), /wrong-ingest-token|test-users-ingest/);
   });
   test('phone numbers', () => {
     for (const v of ['9876543210', '+91 98765 43210', '919876543210', '09876543210', '(98765) 43210']) assert.equal(cleanPhone(v), '+919876543210', v);
@@ -343,5 +398,37 @@ describe('WhatsApp enquiry', () => {
   });
   test('other sites still can’t call it', async () => {
     assert.equal((await post(enquiry(), 'https://evil.example')).status, 403);
+  });
+  test('EXEQRA_ORDER_INGESTION_TOKEN and EXEQRA_ORDER_INGESTION_URL are accepted as names too', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_ORDER_INGESTION_TOKEN: INGEST, EXEQRA_ORDER_INGESTION_URL: url });
+    const r = await post(enquiry());
+    assert.equal(r.status, 200);
+    assert.equal(ingest.length, 1);
+    assert.ok(ingest[0].authorization === 'Bearer ' + INGEST, 'alias token is sent');
+    const c = settings({ EXEQRA_ORDER_INGESTION_TOKEN: 'alias-token', EXEQRA_ORDER_INGESTION_URL: 'https://example.test/hook' });
+    assert.deepEqual(c.enquiry, { EXEQRA_ORDER_INGEST_TOKEN: 'alias-token', EXEQRA_WHATSAPP_WORKFLOW_URL: 'https://example.test/hook' });
+  });
+});
+
+describe('settings and orders by firebase_uid', () => {
+  test('default collection ids are the live EXEQRA ones, and env can override the Users ingest', () => {
+    const c = settings();
+    assert.deepEqual([c.exeqra.collections.users, c.exeqra.collections.ledger, c.exeqra.collections.orders, c.exeqra.collections.orderItems], ['cmy4rvhm500bgqp07qku6jauo', 'cmy4ryatf00c4qp07lbneitxc', 'cmy4e8iy200b7on07yx9ux0ni', 'cmy4eayoq00cdon07vqd9gg8g']);
+    assert.equal(c.exeqra.usersIngestUrl, 'https://api.exeqra.com/api/ingest/collections/ck_6eb168cf05cdbb27');
+    assert.ok(typeof c.exeqra.usersIngestToken === 'string' && c.exeqra.usersIngestToken.length > 0, 'a Users ingest token is configured');
+    assert.ok(settings({ EXEQRA_USERS_INGESTION_TOKEN: 'alias' }).exeqra.usersIngestToken === 'alias', 'EXEQRA_USERS_INGESTION_TOKEN alias');
+  });
+  test('orders linked by firebase_uid are listed together with email and phone matches, once each', async () => {
+    const data = seed();
+    data.orders.push(
+      { order_id: 'o-5', order_number: 'R99-5001', firebase_uid: 'uid-asha', order_status: 'CONFIRMED', placed_at: '2026-12-22T10:00:00Z', total_amount: 999 },
+      { order_id: 'o-6', order_number: 'R99-6001', firebase_uid: 'uid-asha', customer_email: 'asha@example.com', order_status: 'CONFIRMED', placed_at: '2026-12-23T10:00:00Z', total_amount: 999 },
+      { order_id: 'o-7', order_number: 'R99-7001', customer_email: 'asha@example.com', order_status: 'CONFIRMED', placed_at: '2026-12-21T10:00:00Z', total_amount: 999 },
+      { order_id: 'o-8', order_number: 'R99-8001', firebase_uid: 'uid-ravi', order_status: 'CONFIRMED', placed_at: '2026-12-24T10:00:00Z', total_amount: 999 }
+    );
+    start(data);
+    const r = await call('GET', '/api/me/orders', { token: tokens.mint({ email: 'asha@example.com', email_verified: true }) });
+    assert.deepEqual(r.body.orders.map(o => o.order_number), ['R99-6001', 'R99-5001', 'R99-7001', 'R99-1002', 'R99-1001']);
   });
 });

@@ -100,28 +100,47 @@ codeForm.addEventListener('submit', e => {
 $('[data-code-again]').addEventListener('click', e => requestCode(e.currentTarget));
 $('[data-code-back]').addEventListener('click', () => { clearInterval(wait); codeForm.hidden = true; phoneForm.hidden = false; phoneForm.elements.phone.focus(); });
 
+
+/* Wallet: live store credit from /api/me/sync and /api/me/profile. Without a wallet in the answer, the "Opening soon" note stays. */
+const walletBox = $('[data-wallet-sum]')?.closest('.wallet-now');
+const soonNote = walletBox ? $('[data-wallet-note]', walletBox).innerHTML : '';
+const KIND = { referral: 'Referral reward', photo_review: 'Photo review reward', birthday: 'Birthday reward', campaign: 'Campaign reward', redemption: 'Used on an order', expiry: 'Expired' };
+const STATE = { PENDING: 'Pending', ACTIVE: 'Available', REDEEMED: 'Used', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
+function showWallet(wallet) {
+  if (!walletBox) return;
+  const entries = $('[data-wallet-entries]', walletBox), note = $('[data-wallet-note]', walletBox);
+  if (!wallet || typeof wallet !== 'object') { $('[data-wallet-sum]', walletBox).textContent = '₹0'; note.innerHTML = soonNote; entries.hidden = true; entries.innerHTML = ''; return; }
+  const rupees = n => money(Math.round((Number(n) || 0) * 100) / 100);
+  $('[data-wallet-sum]', walletBox).textContent = rupees(wallet.balanceInr);
+  note.textContent = (Number(wallet.pendingInr) > 0 ? rupees(wallet.pendingInr) + ' more is pending. ' : '') + 'Store credit in rupees, with no points or tiers.';
+  const list = Array.isArray(wallet.entries) ? wallet.entries.slice(0, 10) : [];
+  entries.innerHTML = list.map(e => '<li><span>' + esc(e.description || KIND[e.entry_type] || 'Store credit') + '</span> <strong>' + (Number(e.amount_inr) < 0 ? '−' : '+') + rupees(Math.abs(Number(e.amount_inr) || 0)) + '</strong>' + (e.status ? ' <span class="wallet-state">' + esc(STATE[e.status] || e.status) + '</span>' : '') + (day(e.expires_at) && e.status === 'ACTIVE' ? ' <span class="fine">Expires ' + esc(day(e.expires_at)) + '</span>' : '') + '</li>').join('');
+  entries.hidden = !list.length;
+}
+
 /* My profile */
-const FIELDS = ['full_name', 'phone', 'default_shipping_address'];
+const FIELDS = ['full_name', 'phone', 'default_pincode', 'birthday'];
 let saved = {};
 function fill(p) {
   saved = p;
   $('[data-hello]').textContent = p.full_name ? 'Hi, ' + p.full_name.split(/\s+/)[0] : 'Your account';
-  for (const k of FIELDS) { profile.elements[k].value = k === 'phone' ? showPhone(p.phone) : p[k]; setError(profile, k, ''); }
+  for (const k of FIELDS) { profile.elements[k].value = k === 'phone' ? showPhone(p.phone || '') : p[k] || ''; setError(profile, k, ''); }
+  showWallet(p.wallet);
   prefix(profile);
 }
 profile.addEventListener('input', e => { setError(profile, e.target.name, ''); say('profile', ''); say('saved', ''); });
 profile.addEventListener('submit', e => {
   e.preventDefault();
-  const typed = profile.elements.phone.value.trim(), body = { full_name: profile.elements.full_name.value.trim(), phone: typed && phoneNumber(typed), default_shipping_address: profile.elements.default_shipping_address.value.trim() };
+  const typed = profile.elements.phone.value.trim(), body = { full_name: profile.elements.full_name.value.trim(), phone: typed && phoneNumber(typed), default_pincode: profile.elements.default_pincode.value.trim(), birthday: profile.elements.birthday.value };
   if (typed && !body.phone) { setError(profile, 'phone', 'Enter a 10-digit mobile number, or start with + and the country code.'); return profile.elements.phone.focus(); }
   const mine = turn;
   busy($('button', profile), 'Saving…', async () => {
     say('profile', '');
     say('saved', '');
     try {
-      const { profile: p } = await api('/api/me/profile', { method: 'PATCH', body });
+      const { profile: p, wallet } = await api('/api/me/profile', { method: 'PATCH', body });
       if (mine !== turn) return;
-      fill(p);
+      fill({ ...p, wallet });
       say('saved', 'Saved.');
     } catch (err) {
       if (mine !== turn) return;
@@ -168,7 +187,7 @@ let turn = 0; // goes up when the person changes, so a late answer for someone e
 async function start(user) {
   const mine = ++turn;
   if (!user) {
-    fill({ full_name: '', phone: '', email: '', default_shipping_address: '' });
+    fill({ full_name: '', phone: '', email: '', default_pincode: '', birthday: '' });
     orders.innerHTML = '';
     listed = [];
     return show('out');
@@ -179,12 +198,12 @@ async function start(user) {
   $('[data-load-again]').hidden = true;
   $('[data-load-words]').hidden = false;
   try {
-    const { profile: p } = await api('/api/me/sync', { method: 'POST', body: {} });
+    const { profile: p, wallet } = await api('/api/me/sync', { method: 'POST', body: {} });
     if (mine !== turn) return;
     if (next) return location.replace(root + next + '#write-review');
     if (back) return location.replace(root + back);
     $('[data-signed-in-as]').textContent = p.email || user.email || fullPhone(user.phoneNumber || '');
-    fill(p);
+    fill({ ...p, wallet });
     show('in');
     loadOrders(mine);
   } catch (err) {

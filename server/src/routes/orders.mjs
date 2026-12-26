@@ -17,7 +17,8 @@ export async function ordersOf(db, uid, auth) {
   // Orders are linked by customer_id where EXEQRA has that field, and otherwise by the shopper's verified email (or phone), which is how WhatsApp enquiry orders are stored today.
   const found = new Map();
   const take = list => { for (const o of list || []) found.set(o.id ?? o.data.order_id, o); };
-  take(await db.list('orders', { customer_id: uid }));
+  take(await db.list('orders', { firebase_uid: uid }));
+  take(await db.list('orders', { customer_id: uid })); // older orders linked by customer_id
   if (auth?.email) take(await db.list('orders', { customer_email: auth.email }));
   if (auth?.phone_number) take(await db.list('orders', { customer_phone: auth.phone_number }));
   const orders = [...found.values()];
