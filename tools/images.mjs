@@ -1,10 +1,15 @@
 // Makes web-sized copies of every product photo listed in data/products.json.
 // Originals are never changed. Photos are never enlarged past their real size.
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import sharp from 'sharp';
 
-const OUT = 'assets/products/', MANIFEST = 'data/images.json', WIDTHS = [400, 800, 1200, 1600];
+const OUT = 'assets/products/', MANIFEST = 'data/images.json', WIDTHS = [400, 800, 1200, 1600, 2000];
+// Bump this whenever the sizes, quality or studio layout below change, so every copy is made again.
+const PIPELINE = 'hq-1';
+// High quality for Retina screens: 92 up to 800px wide, 90 above, with clean transparent edges.
+const webp = w => ({ quality: w > 800 ? 90 : 92, alphaQuality: 95, smartSubsample: true, effort: 5 });
 const CUT_DIR = 'jersey imags/cutouts/';
 const products = JSON.parse(fs.readFileSync('data/products.json'));
 const store = JSON.parse(fs.readFileSync('data/store.json'));
@@ -26,7 +31,8 @@ async function studio(file, base, hash) {
     canvas = sharp(file).resize(width, height, { fit: 'cover' });
   } else {
     const w = r - l + 1, h = b - t + 1;
-    width = Math.ceil(Math.max(w / .9, h / .9 / 1.25)); height = Math.round(width * 1.25);
+    width = Math.ceil(Math.max(w / .92, h / .92 / 1.25)); // the shirt fills 92% of the canvas; 94% starts clipping the soft shadow
+    height = Math.round(width * 1.25);
     const shirt = await sharp(file).extract({ left: l, top: t, width: w, height: h }).png().toBuffer();
     const left = Math.round((width - w) / 2), top = Math.round((height - h) / 2);
     const mask = await sharp({ create: { width, height, channels: 4, background: '#0000' } }).composite([{ input: shirt, left, top: Math.min(top + Math.round(width * .018), height - h) }]).png().toBuffer();
@@ -34,24 +40,24 @@ async function studio(file, base, hash) {
     const shadow = await sharp({ create: { width, height, channels: 3, background: '#1a1712' } }).joinChannel(soft, { raw: { width, height, channels: 1 } }).png().toBuffer();
     canvas = sharp(shadow).composite([{ input: shirt, left, top }]);
   }
-  const full = await canvas.png().toBuffer(), widths = [400, 600, 800, 1200].filter(w => w < width);
-  if (width <= 1600) widths.push(width);
-  for (const w of widths) await sharp(full).resize({ width: w }).webp({ quality: w > 800 ? 78 : 82, alphaQuality: 80 }).toFile(base + '-' + w + '.webp');
+  const full = await canvas.png().toBuffer(), top = Math.min(width, 2400), widths = [400, 600, 800, 1200, 1600, 2000].filter(w => w < top);
+  widths.push(top); // always the full studio size, so high-res cut-outs are never capped
+  for (const w of widths) await sharp(full).resize({ width: w }).webp(webp(w)).toFile(base + '-' + w + '.webp');
   return { hash, base, width, height, widths, ...(bleed && { bleed }) };
 }
 
 for (const p of products) {
   for (const [i, src] of (p.images || []).entries()) {
     if (!fs.existsSync(src)) { console.warn('Missing photo:', src, '(' + p.name + ')'); continue; }
-    const hash = crypto.createHash('md5').update(fs.readFileSync(src)).digest('hex');
+    const hash = crypto.createHash('md5').update(PIPELINE).update(fs.readFileSync(src)).digest('hex');
     const base = OUT + p.slug + (i ? '-' + (i + 1) : '');
     const cutFile = CUT_DIR + p.slug + (i ? '-' + (i + 1) : '') + '.webp';
-    const cutHash = fs.existsSync(cutFile) ? crypto.createHash('md5').update(fs.readFileSync(cutFile)).digest('hex') : undefined;
+    const cutHash = fs.existsSync(cutFile) ? crypto.createHash('md5').update(PIPELINE).update(fs.readFileSync(cutFile)).digest('hex') : undefined;
     if (old[src]?.hash === hash && old[src].cut?.hash === cutHash && (old[src].cut?.widths || []).every(w => fs.existsSync(old[src].cut.base + '-' + w + '.webp')) && old[src].base === base && old[src].widths.every(w => fs.existsSync(base + '-' + w + '.webp'))) { manifest[src] = old[src]; continue; }
     const { width, height } = await sharp(src).metadata();
     const widths = WIDTHS.filter(w => w < width);
     if (widths.length < WIDTHS.length) widths.push(width);
-    for (const w of widths) await sharp(src).resize({ width: w }).webp({ quality: w > 800 ? 76 : 80 }).toFile(base + '-' + w + '.webp');
+    for (const w of widths) await sharp(src).resize({ width: w }).webp(webp(w)).toFile(base + '-' + w + '.webp');
     const cut = cutHash && await studio(cutFile, base + '-studio', cutHash);
     if (!i) await sharp(cut ? base + '-studio-' + cut.widths.at(-1) + '.webp' : src).resize({ width: 1000, withoutEnlargement: true }).flatten({ background: '#dad6cd' }).jpeg({ quality: 82, mozjpeg: true }).toFile(base + '-share.jpg');
     manifest[src] = { hash, base, width, height, widths, ...(cut && { cut }) };
@@ -67,3 +73,9 @@ if (heroes.length) {
   await sharp({ create: { width: 1200, height: 630, channels: 3, background: '#100f0d' } }).composite(tiles).jpeg({ quality: 82, mozjpeg: true }).toFile('assets/share.jpg');
 }
 await sharp('assets/icon.svg').resize(180, 180).png().toFile('assets/icon-180.png');
+
+// Remove copies that no product uses any more, such as sizes dropped by an earlier pipeline.
+const keep = new Set(['share.jpg']);
+for (const m of Object.values(manifest)) for (const v of [m, m.cut].filter(Boolean)) for (const w of v.widths) keep.add(path.basename(v.base) + '-' + w + '.webp');
+for (const m of Object.values(manifest)) keep.add(path.basename(m.base) + '-share.jpg');
+for (const f of fs.readdirSync(OUT)) if (!keep.has(f)) { fs.unlinkSync(OUT + f); console.log('Removed unused', OUT + f); }

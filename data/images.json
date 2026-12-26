@@ -1,6 +1,6 @@
 {
   "jersey imags/manu.jpg": {
-    "hash": "91a65572188a236706589cbc9e259827",
+    "hash": "875100e52557c1683ca0f051cd257e8e",
     "base": "assets/products/manchester-united-26-27",
     "width": 1536,
     "height": 2048,
@@ -11,20 +11,20 @@
       1536
     ],
     "cut": {
-      "hash": "01b98159af867c78d555e71a6d9712b8",
+      "hash": "1e3e22e2775361f9b794a923e5a1f56e",
       "base": "assets/products/manchester-united-26-27-studio",
-      "width": 1167,
-      "height": 1459,
+      "width": 1142,
+      "height": 1428,
       "widths": [
         400,
         600,
         800,
-        1167
+        1142
       ]
     }
   },
   "jersey imags/barca.jpg": {
-    "hash": "07182021ff9b7a16d7989c0f15389b4f",
+    "hash": "5a5def88f74a87ef39ceb4fecc7b54eb",
     "base": "assets/products/fc-barcelona-26-27",
     "width": 3750,
     "height": 5000,
@@ -32,24 +32,25 @@
       400,
       800,
       1200,
-      1600
+      1600,
+      2000
     ],
     "cut": {
-      "hash": "5e7e2f47116d89841dbdaaa558c1e732",
+      "hash": "ebde9b3b3f4ffceeb34e002a0e1a1856",
       "base": "assets/products/fc-barcelona-26-27-studio",
-      "width": 1512,
-      "height": 1890,
+      "width": 1479,
+      "height": 1849,
       "widths": [
         400,
         600,
         800,
         1200,
-        1512
+        1479
       ]
     }
   },
   "jersey imags/realmadrid.jpg": {
-    "hash": "92ec6ff6831b98ef948e961a66053b43",
+    "hash": "2cbf24816a8f3c9b7da23b2556bc5807",
     "base": "assets/products/real-madrid-26-27",
     "width": 1000,
     "height": 1000,
@@ -59,19 +60,19 @@
       1000
     ],
     "cut": {
-      "hash": "7be5841bad2ba3bdcd89178ff0776bec",
+      "hash": "b0a3f4387d9d47fcc118022f965a9d6a",
       "base": "assets/products/real-madrid-26-27-studio",
-      "width": 726,
-      "height": 908,
+      "width": 710,
+      "height": 888,
       "widths": [
         400,
         600,
-        726
+        710
       ]
     }
   },
   "jersey imags/mancity.jpg": {
-    "hash": "c30a0dfebe8a8cdc572e69d590e005d9",
+    "hash": "25280ae42441662b62fe3b1da74fa9c3",
     "base": "assets/products/manchester-city-26-27",
     "width": 533,
     "height": 666,
@@ -80,18 +81,18 @@
       533
     ],
     "cut": {
-      "hash": "68c61dd00aa4f6f2aa870364143d0cd0",
+      "hash": "363f3b1bf8517418d9d76f52008cab07",
       "base": "assets/products/manchester-city-26-27-studio",
-      "width": 559,
-      "height": 699,
+      "width": 547,
+      "height": 684,
       "widths": [
         400,
-        559
+        547
       ]
     }
   },
   "jersey imags/liverpool.jpg": {
-    "hash": "c2e2d0cbd5514943fb63ddb60479489c",
+    "hash": "37fa27fa0b27240bafe26fae9b27ef63",
     "base": "assets/products/liverpool-26-27",
     "width": 1305,
     "height": 1740,
@@ -102,21 +103,21 @@
       1305
     ],
     "cut": {
-      "hash": "cc1f65f53fb321c697e766c0fcb9fa1e",
+      "hash": "371d715b8f4ba747c3126faf259ff168",
       "base": "assets/products/liverpool-26-27-studio",
-      "width": 1259,
-      "height": 1574,
+      "width": 1232,
+      "height": 1540,
       "widths": [
         400,
         600,
         800,
         1200,
-        1259
+        1232
       ]
     }
   },
   "jersey imags/inter.jpg": {
-    "hash": "e0e27ce628fbdecba5f9f8d13ec83619",
+    "hash": "8a98188ba4dc0a22fb9caeedf52bb68c",
     "base": "assets/products/inter-milan-26-27",
     "width": 1086,
     "height": 1448,
@@ -126,20 +127,20 @@
       1086
     ],
     "cut": {
-      "hash": "bbd3d55a38a34c1e18d0263830bafa9e",
+      "hash": "6d358e843d4975fa557a1de84b61aa1e",
       "base": "assets/products/inter-milan-26-27-studio",
-      "width": 994,
-      "height": 1243,
+      "width": 972,
+      "height": 1215,
       "widths": [
         400,
         600,
         800,
-        994
+        972
       ]
     }
   },
   "jersey imags/arsenal.jpg": {
-    "hash": "d948d3d10567508392de3154e67698e6",
+    "hash": "168774335c395868462f6d0941ad3ee2",
     "base": "assets/products/arsenal-26-27",
     "width": 1122,
     "height": 1402,
@@ -149,20 +150,20 @@
       1122
     ],
     "cut": {
-      "hash": "c314356529197220be6e33b6736d8bd4",
+      "hash": "ccbfe6f513b6454df28e0df75c306bb6",
       "base": "assets/products/arsenal-26-27-studio",
-      "width": 1179,
-      "height": 1474,
+      "width": 1154,
+      "height": 1443,
       "widths": [
         400,
         600,
         800,
-        1179
+        1154
       ]
     }
   },
   "jersey imags/bayern.jpg": {
-    "hash": "fa56a6e27ba614043cbd7a619813cd6f",
+    "hash": "4ae10bad84751ad72d5a4b9f00f31ff6",
     "base": "assets/products/bayern-munich-26-27",
     "width": 1536,
     "height": 2048,
@@ -173,20 +174,20 @@
       1536
     ],
     "cut": {
-      "hash": "d1790cf220fc2cbfa44fc84c629bffb3",
+      "hash": "fcbf666564bda439ac0bde0d7b07e6f6",
       "base": "assets/products/bayern-munich-26-27-studio",
-      "width": 1096,
-      "height": 1370,
+      "width": 1072,
+      "height": 1340,
       "widths": [
         400,
         600,
         800,
-        1096
+        1072
       ]
     }
   },
   "jersey imags/acmilan.jpg": {
-    "hash": "73d35e54838a274d83ee9e33cb0cb749",
+    "hash": "9d658c9ccf19f11bb3ae5bdffd131040",
     "base": "assets/products/ac-milan-26-27",
     "width": 1086,
     "height": 1448,
@@ -196,20 +197,20 @@
       1086
     ],
     "cut": {
-      "hash": "4e2ad667bfdd91516a501cf16d672873",
+      "hash": "5b68da21adc6cf47438b19502856cce5",
       "base": "assets/products/ac-milan-26-27-studio",
-      "width": 1018,
-      "height": 1273,
+      "width": 996,
+      "height": 1245,
       "widths": [
         400,
         600,
         800,
-        1018
+        996
       ]
     }
   },
   "jersey imags/teaminidatest.jpg": {
-    "hash": "9a36008bc75fb85d5ce81b713cb1ab3b",
+    "hash": "ae3eeb4c0ed720e20fcdbab6e363266a",
     "base": "assets/products/india-test",
     "width": 2000,
     "height": 2000,
@@ -217,10 +218,11 @@
       400,
       800,
       1200,
-      1600
+      1600,
+      2000
     ],
     "cut": {
-      "hash": "e007dae398176984e426843ca85a85ce",
+      "hash": "9b5af5e7ec79c861a5f79c68416e0132",
       "base": "assets/products/india-test-studio",
       "width": 1600,
       "height": 2000,
@@ -235,7 +237,7 @@
     }
   },
   "jersey imags/teaminidat20.jpg": {
-    "hash": "03ffe0a4b891e61e16dd6ed1700542ab",
+    "hash": "3429123e355c5d70cd62cdafb42b3b75",
     "base": "assets/products/india-t20",
     "width": 1000,
     "height": 1333,
@@ -245,20 +247,20 @@
       1000
     ],
     "cut": {
-      "hash": "4a59ada1353f6ac264ca39599421d55b",
+      "hash": "ebc0ea72739404f25102e928d77e5443",
       "base": "assets/products/india-t20-studio",
-      "width": 1033,
-      "height": 1291,
+      "width": 1011,
+      "height": 1264,
       "widths": [
         400,
         600,
         800,
-        1033
+        1011
       ]
     }
   },
   "jersey imags/teamindiaodi.jpg": {
-    "hash": "6dc159d89801976ffb6e22e124fa5a43",
+    "hash": "b8a3321722ce87fae38d5ab0f49d596f",
     "base": "assets/products/india-odi",
     "width": 1000,
     "height": 1333,
@@ -268,20 +270,20 @@
       1000
     ],
     "cut": {
-      "hash": "1d20040814ca7735acad0b5b45645fe9",
+      "hash": "7c63c5b1a7d8f895cb7f28966381efa0",
       "base": "assets/products/india-odi-studio",
-      "width": 988,
-      "height": 1235,
+      "width": 967,
+      "height": 1209,
       "widths": [
         400,
         600,
         800,
-        988
+        967
       ]
     }
   },
   "jersey imags/realmadridaway.jpg": {
-    "hash": "c392d42d2c7a9a43191a5559185dc7a2",
+    "hash": "0a04eb84b6a70fae7d003cf95492bc21",
     "base": "assets/products/real-madrid-away-26-27",
     "width": 1230,
     "height": 1279,
@@ -292,20 +294,20 @@
       1230
     ],
     "cut": {
-      "hash": "b175832aa81522f1d6ca741429289bfe",
+      "hash": "1cbca9769dde2ee5f4c3419cb1ca3650",
       "base": "assets/products/real-madrid-away-26-27-studio",
-      "width": 1170,
-      "height": 1463,
+      "width": 1145,
+      "height": 1431,
       "widths": [
         400,
         600,
         800,
-        1170
+        1145
       ]
     }
   },
   "jersey imags/barcaaway.jpg": {
-    "hash": "8565b1aeadca941bf5066a47b5d0ffd2",
+    "hash": "de50dddfc53f56616124a712ac89eda7",
     "base": "assets/products/fc-barcelona-away-26-27",
     "width": 1254,
     "height": 1254,
@@ -316,20 +318,20 @@
       1254
     ],
     "cut": {
-      "hash": "5b63a3c87627e8293f0dd16259e783b4",
+      "hash": "c5adc76588dcd1558346d88be7cb75bc",
       "base": "assets/products/fc-barcelona-away-26-27-studio",
-      "width": 851,
-      "height": 1064,
+      "width": 833,
+      "height": 1041,
       "widths": [
         400,
         600,
         800,
-        851
+        833
       ]
     }
   },
   "jersey imags/bayernaway.jpg": {
-    "hash": "8033beda8b47d8267e8ba52158a1ad42",
+    "hash": "619d7f1f0d5d58a35c332f097fec402e",
     "base": "assets/products/bayern-munich-away-26-27",
     "width": 1000,
     "height": 1000,
@@ -339,19 +341,19 @@
       1000
     ],
     "cut": {
-      "hash": "a9ee9f85dead2f32a7bf50ef18463e51",
+      "hash": "e6076283527d161efcb25d97111c11f5",
       "base": "assets/products/bayern-munich-away-26-27-studio",
-      "width": 755,
-      "height": 944,
+      "width": 739,
+      "height": 924,
       "widths": [
         400,
         600,
-        755
+        739
       ]
     }
   },
   "jersey imags/acmilanaway.jpg": {
-    "hash": "3babf8c2a8d4e388544691ba9366b2fe",
+    "hash": "3023b530788fc0b713ae17cf0303035f",
     "base": "assets/products/ac-milan-away-26-27",
     "width": 1000,
     "height": 1000,
@@ -361,19 +363,19 @@
       1000
     ],
     "cut": {
-      "hash": "c41c974308455b3f3f9d924d415e9706",
+      "hash": "bffdf88637cd8ea2221483da3fc7eece",
       "base": "assets/products/ac-milan-away-26-27-studio",
-      "width": 758,
-      "height": 948,
+      "width": 741,
+      "height": 926,
       "widths": [
         400,
         600,
-        758
+        741
       ]
     }
   },
   "jersey imags/arsenalaway.jpg": {
-    "hash": "4fabfc5051873f7382b6da5430a8077b",
+    "hash": "b49485df7ba56beb92b30cfdb03d784d",
     "base": "assets/products/arsenal-away-26-27",
     "width": 800,
     "height": 800,
@@ -382,19 +384,18 @@
       800
     ],
     "cut": {
-      "hash": "3d0fce5a40d18108b3753e08970f64b5",
+      "hash": "42eb88be02da2a7c88a2f69b5f0c3415",
       "base": "assets/products/arsenal-away-26-27-studio",
-      "width": 605,
-      "height": 756,
+      "width": 592,
+      "height": 740,
       "widths": [
         400,
-        600,
-        605
+        592
       ]
     }
   },
   "jersey imags/atleticomadrid.jpg": {
-    "hash": "2d80e676d03d33ce64c666aa81f54df6",
+    "hash": "62f3f2489f7af4f23dba6081b6a01b70",
     "base": "assets/products/atletico-madrid-26-27",
     "width": 1086,
     "height": 1448,
@@ -404,20 +405,20 @@
       1086
     ],
     "cut": {
-      "hash": "ebfbc3c54f337693d966db6ca4e1eda2",
+      "hash": "be862a6743a21d49ff61e5468552e608",
       "base": "assets/products/atletico-madrid-26-27-studio",
-      "width": 1052,
-      "height": 1315,
+      "width": 1029,
+      "height": 1286,
       "widths": [
         400,
         600,
         800,
-        1052
+        1029
       ]
     }
   },
   "jersey imags/chelseahome.jpg": {
-    "hash": "ef6bef914d9880bde31cb7352172ea2a",
+    "hash": "0c6553c2391db623e16d4d1bd1a08012",
     "base": "assets/products/chelsea-home-26-27",
     "width": 1254,
     "height": 1254,
@@ -428,20 +429,20 @@
       1254
     ],
     "cut": {
-      "hash": "f4f5355db9c60e6c345093def543d1da",
+      "hash": "e5e6d288a0d08120cdf6ded3845dc54a",
       "base": "assets/products/chelsea-home-26-27-studio",
-      "width": 963,
-      "height": 1204,
+      "width": 942,
+      "height": 1178,
       "widths": [
         400,
         600,
         800,
-        963
+        942
       ]
     }
   },
   "jersey imags/chelseaaway.jpg": {
-    "hash": "251acd0d71f549049b8c399a926a7787",
+    "hash": "56535ddb9e5d4a325ff2cde9f17121b4",
     "base": "assets/products/chelsea-away-26-27",
     "width": 1122,
     "height": 1402,
@@ -451,20 +452,20 @@
       1122
     ],
     "cut": {
-      "hash": "9e01b4e920beac1b273ddd1dc1ffd5af",
+      "hash": "fe22a0904a823f6707633f2349ff7cb2",
       "base": "assets/products/chelsea-away-26-27-studio",
-      "width": 1083,
-      "height": 1354,
+      "width": 1060,
+      "height": 1325,
       "widths": [
         400,
         600,
         800,
-        1083
+        1060
       ]
     }
   },
   "jersey imags/mercedesamg.jpg": {
-    "hash": "60a18c27437471f43aa0ecbfd6f340f5",
+    "hash": "e37351edef371fd1ef78abbecdeb1028",
     "base": "assets/products/adidas-mercedes-amg-petronas-black",
     "width": 500,
     "height": 500,
@@ -473,7 +474,7 @@
       500
     ],
     "cut": {
-      "hash": "3cea4ffc6acd5ea80da3fd3d423187c5",
+      "hash": "9dff69d957156fd6ddaaf2ce43dce9f6",
       "base": "assets/products/adidas-mercedes-amg-petronas-black-studio",
       "width": 400,
       "height": 500,
@@ -484,7 +485,7 @@
     }
   },
   "jersey imags/mercedespetronaswhite.jpg": {
-    "hash": "58bdcb8f74c6436cc3c3e0c888fee783",
+    "hash": "827f877468922dfc2b27b0e7393a72e0",
     "base": "assets/products/adidas-mercedes-amg-petronas-white",
     "width": 600,
     "height": 801,
@@ -493,7 +494,7 @@
       600
     ],
     "cut": {
-      "hash": "9970551faf0ed31f5d614c3f7d853d5c",
+      "hash": "d0b73e722266d9de12d0eecb96552ce9",
       "base": "assets/products/adidas-mercedes-amg-petronas-white-studio",
       "width": 600,
       "height": 750,
