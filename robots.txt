@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://maparigaurav12.github.io/relicz99-store/sitemap.xml
+Sitemap: https://relicz99.com/sitemap.xml
