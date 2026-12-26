@@ -89,9 +89,11 @@ export function orderForm(p, store, prefix) {
   if (p.soldOut) {
     return '<div class="order"><p class="sold-note">Sold out right now.</p>' + notifyForm(p, store, prefix, p.sizes || store.sizes) + '</div>';
   }
-  const all = p.sizes || store.sizes, sizes = all.map(s => {
+  const all = p.sizes || store.sizes, open = all.filter(s => !(p.soldOutSizes || []).includes(s));
+  const chosen = open.includes('M') ? 'M' : open[0]; // M is picked to begin with, or the first size still in stock
+  const sizes = all.map(s => {
     const out = (p.soldOutSizes || []).includes(s), low = !out && (p.lowSizes || []).includes(s);
-    return '<label class="size' + (out ? ' is-out' : '') + '"><input type="radio" name="size" value="' + esc(s) + '"' + (out ? ' disabled' : '') +
+    return '<label class="size' + (out ? ' is-out' : '') + '"><input type="radio" name="size" value="' + esc(s) + '"' + (out ? ' disabled' : s === chosen ? ' checked' : '') +
       '><span>' + esc(s) + (out ? '<span class="sr"> sold out</span>' : low ? '<small>Low stock</small>' : '') + '</span></label>';
   }).join('');
   const id = n => prefix + '-' + n;

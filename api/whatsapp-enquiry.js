@@ -1,5 +1,5 @@
 // Vercel Serverless Function: POST /api/whatsapp-enquiry.
-// Same logic as the standalone server. The EXEQRA ingest token comes from the Vercel environment (EXEQRA_INGEST_TOKEN) and never reaches the browser.
+// Same logic as the standalone server. The EXEQRA ingest token comes from the Vercel environment (EXEQRA_ORDER_INGEST_TOKEN) and never reaches the browser.
 import { recordEnquiry } from '../server/src/routes/enquiries.mjs';
 
 // Web signature (Request -> Response), used when the function is called with a Request.

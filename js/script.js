@@ -1,5 +1,5 @@
 import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
-import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML } from './ui.js';
+import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML, photoHTML } from './ui.js';
 import { capture } from './attribution.js';
 import { addToBag, addLinkCode, codes, dealFor, enquiryItem, loadCoupons, noteEnquiry, recordWhatsAppEnquiry, renderBag, syncBag } from './cart.js';
 import { noteViewed, renderSaved, syncSaved, viewed } from './wishlist.js';
@@ -109,7 +109,7 @@ async function renderSearch() {
   }
   if (input.value.trim() !== q) return;
   const found = searchItems(data.products, q);
-  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + (p.photo ? '<img src="' + root + p.photo.base + '-400.webp" alt="" width="64" height="80"' + (p.photo.bleed ? ' class="bleed"' : '') + ' data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
+  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + photoHTML(p, '64px') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
     (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '');
   teamChips.hidden = Boolean(found.length);
   status.textContent = found.length ? found.length + (found.length === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
@@ -275,8 +275,7 @@ document.addEventListener('click', async e => {
     const { products, store } = await catalog();
     const p = products.find(x => x.id === Number(b.dataset.quick));
     if (!p || p.soldOut) throw new Error('open the page instead');
-    const w = p.photo && (p.photo.widths.find(x => x >= 800) || p.photo.widths.at(-1));
-    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '"' + (p.photo.bleed ? ' class="bleed"' : '') + '>' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + (p.live ? priceHTML(p) : money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '')) + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
+    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + photoHTML(p, '(min-width:700px) 40vw, 90vw', p.name + ' jersey') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + (p.live ? priceHTML(p) : money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '')) + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
     b.closest('dialog')?.close();
     bindOrder($('#quick [data-order]'), p, store);
     if (p.sizePrices) { const show = e => { $('#quick .buy-price').innerHTML = priceHTML({ ...p, price: priceOf(p, e.detail.size), compareAtPrice: p.sizePrices[e.detail.size] ? undefined : p.compareAtPrice }); }; $('#quick [data-order]').addEventListener('orderchange', show); }

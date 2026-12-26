@@ -1,31 +1,149 @@
-// Puts EXEQRA's live prices, stock, photos, reviews and picks onto pages the build already made. If EXEQRA doesn't answer, the page stays as built.
+// Draws the jerseys on pages from EXEQRA, the only catalogue. The pages are built with a copy for search engines and link previews;
+// once the page runs, every jersey list, price and detail comes from EXEQRA. If EXEQRA doesn't answer, the page says so and offers to try again.
 import { esc, money, onSale, priceHTML, flagHTML, orderForm, initials } from './shared.js';
-import { $, $$, catalog, cardHTML, extraCardHTML } from './ui.js';
-import { queryProductDetail, queryMerchandisingRail, queryMoreReviews, toProduct, toMedia, toReview, toReviews, merge } from './exeqra.js';
+import { $, $$, root, catalog, retryCatalog, cardHTML } from './ui.js';
+import { queryProductDetail, queryMoreReviews, toProduct, toMedia, toReview, toReviews, merge } from './exeqra.js';
 import { syncSaved } from './wishlist.js';
 
 const slugOf = url => url.split('/').filter(Boolean).pop();
+const storeConfig = () => { try { return JSON.parse($('#store').textContent); } catch { return {}; } };
 
-/* Cards already on the page */
+/* Error and loading states */
+const errorHTML = what => '<div class="empty catalog-error" data-catalog-error role="alert"><h2>' + esc(what) + ' couldn’t load</h2><p>The jerseys come straight from our store catalogue, which isn’t answering right now. Check your connection and try again.</p><div class="ctas"><button type="button" class="btn" data-catalog-retry>Try again</button></div></div>';
+document.addEventListener('click', e => {
+  if (!e.target.closest('[data-catalog-retry]')) return;
+  retryCatalog().catch(() => {});
+  hydrate().catch(() => {});
+});
+
+/* Cards already on the page: bring them in line with EXEQRA, or drop the ones EXEQRA no longer lists */
 export function refreshCard(el, p) {
-  if (!p?.live) return;
+  if (!p) return;
   $('.card-price', el).innerHTML = priceHTML(p);
   $('.flag', el)?.remove();
   $('.card-photo', el).insertAdjacentHTML('beforeend', flagHTML(p));
   el.classList.toggle('is-out', Boolean(p.soldOut));
   const label = $('.card-order > span', el);
   if (label) label.firstChild.textContent = p.soldOut ? 'View jersey' : 'Order now';
+  const img = $('.card-photo > img:not(.alt)', el);
+  if (img && p.image && new URL(img.src, location.href).pathname !== new URL(p.image, location.href).pathname) { img.removeAttribute('srcset'); img.src = p.image; }
+  const link = $('h3 a', el);
+  if (link && link.textContent !== p.name) link.textContent = p.name;
 }
-async function refreshPage() {
-  const cards = $$('.card[data-id]'), prices = $$('[data-price-of]'), lines = $$('[data-prices]');
-  if (!cards.length && !prices.length && !lines.length) return;
-  const { products, live } = await catalog(), byId = new Map(products.map(p => [p.id, p]));
-  cards.forEach(el => refreshCard(el, byId.get(Number(el.dataset.id))));
-  prices.forEach(el => { const p = byId.get(Number(el.dataset.priceOf)); if (p?.live) el.textContent = money(p.price); });
-  if (live) lines.forEach(el => {
-    const all = products.filter(p => !el.dataset.prices || p.category === el.dataset.prices).map(p => p.price), low = Math.min(...all);
-    if (all.length) el.textContent = (low === Math.max(...all) ? '' : 'from ') + money(low);
+
+const CARD_SIZES = '(min-width:1000px) 26vw, (min-width:700px) 33vw, 50vw';
+function fillGrid(box, items, sizes = CARD_SIZES, order = false) {
+  if (!box) return;
+  box.innerHTML = items.map(p => cardHTML(p, sizes, order)).join('');
+}
+
+/* Homepage */
+function hydrateHome(data) {
+  const { products, categories } = data, cfg = storeConfig();
+  const bySlug = new Map(products.map(p => [p.slug, p]));
+  // Hero line-up: the jerseys picked in the settings, else the first ones EXEQRA lists.
+  const hero = $('.hero .lineup');
+  if (hero) {
+    const picked = (cfg.hero || []).map(slug => bySlug.get(slug)).filter(Boolean);
+    const list = picked.length ? picked : products.slice(0, 5);
+    $$('a', hero).forEach((a, i) => {
+      const p = list[i];
+      if (!p) { a.hidden = true; return; }
+      a.hidden = false; a.href = root + p.path;
+      const img = $('img', a); if (img && p.image) { img.removeAttribute('srcset'); img.src = p.image; img.alt = p.name + ' jersey'; }
+      const span = $('span', a); if (span) span.textContent = p.name;
+    });
+  }
+  // Shop by sport: counts and prices from EXEQRA.
+  $$('.sports .sport').forEach(a => {
+    const slug = a.getAttribute('href').replace(/\/$/, '').split('/').pop();
+    const cat = categories.find(c => c.slug === slug);
+    const items = products.filter(p => cat ? p.categoryIds.includes(cat.id) || p.category === cat.name : p.category.toLowerCase().replace(/\s+/g, '-') === slug);
+    const text = $('.sport-text p', a);
+    if (text && items.length) { const prices = items.map(p => p.price), lo = Math.min(...prices); text.textContent = items.length + (items.length === 1 ? ' jersey, ' : ' jerseys, ') + (lo === Math.max(...prices) ? '' : 'from ') + money(lo); }
+    if (cat?.label) $('.sport-text h3', a).textContent = cat.label;
   });
+  const football = products.filter(p => p.category === 'Football');
+  const season = $('.season .grid');
+  if (season) {
+    const items = football.filter(p => p.kit !== (cfg.awayRail || 'Away')).slice(0, season.children.length || 5);
+    if (items.length) fillGrid(season, items, '(min-width:900px) 24vw, 50vw', true);
+    const more = $('.season .more'); if (more) more.childNodes[0].textContent = 'See all ' + football.length;
+  }
+  const away = $('.away .rail');
+  if (away) {
+    const items = products.filter(p => p.kit === (cfg.awayRail || 'Away'));
+    if (items.length) fillGrid(away, items, '(min-width:1100px) 25vw, (min-width:700px) 34vw, 68vw', true);
+  }
+  // Prices quoted in sentences.
+  $$('[data-prices]').forEach(el => {
+    const all = products.filter(p => !el.dataset.prices || p.category === el.dataset.prices).map(p => p.price);
+    if (all.length) { const lo = Math.min(...all); el.textContent = (lo === Math.max(...all) ? '' : 'from ') + money(lo); }
+  });
+}
+
+/* Homepage picks: best sellers, new and featured jerseys share one rail, straight from the EXEQRA catalogue. */
+function startPicks(data, bindRail) {
+  const box = $('[data-picks]');
+  if (!box) return;
+  const seen = new Set();
+  const groups = [['Best sellers', 'bestSeller'], ['New in', 'newArrival'], ['Featured', 'featured']].map(([label, flag]) => [label, data.products.filter(p => p.flags?.[flag] && !seen.has(p.slug) && seen.add(p.slug))]).filter(([, items]) => items.length);
+  if (!groups.length) { box.hidden = true; return; }
+  const rail = $('.rail', box), tabs = $('[data-pick-tabs]', box);
+  const show = i => {
+    $$('button', tabs).forEach((b, n) => b.setAttribute('aria-pressed', n === i));
+    rail.innerHTML = groups[i][1].map(p => cardHTML(p, '(min-width:1100px) 23vw, (min-width:700px) 34vw, 66vw', true)).join('');
+    rail.scrollLeft = 0;
+    rail.dispatchEvent(new Event('scroll'));
+    syncSaved();
+  };
+  tabs.innerHTML = groups.map(([label]) => '<button type="button">' + label + '</button>').join('');
+  $$('button', tabs).forEach((b, i) => b.addEventListener('click', () => show(i)));
+  box.hidden = false;
+  show(0);
+  bindRail?.();
+}
+
+/* Other cards on a page (related jerseys, "more from"): refresh from EXEQRA and drop jerseys it no longer lists. */
+function refreshLooseCards(data) {
+  const byId = new Map(data.products.map(p => [p.id, p]));
+  $$('.card[data-id]').forEach(el => {
+    if (el.closest('[data-grid]')) return; // listing pages redraw their own grid
+    const p = byId.get(Number(el.dataset.id));
+    if (!p) { el.remove(); return; }
+    refreshCard(el, p);
+  });
+  $$('[data-price-of]').forEach(el => { const p = byId.get(Number(el.dataset.priceOf)); if (p) el.textContent = money(p.price); else el.closest('a')?.remove(); });
+}
+
+function showPageError() {
+  const spots = [$('[data-grid]'), $('.season .grid'), $('.away .rail')].filter(Boolean);
+  for (const spot of spots) {
+    spot.innerHTML = '';
+    if (!spot.parentElement.querySelector('[data-catalog-error]')) spot.insertAdjacentHTML('beforebegin', errorHTML('Jerseys'));
+    spot.hidden = true;
+  }
+  $('[data-picks]') && ($('[data-picks]').hidden = true);
+  if (!spots.length && $('.pdp .buy')) {
+    const buy = $('.pdp .buy');
+    if (!buy.querySelector('[data-catalog-error]')) buy.insertAdjacentHTML('afterbegin', errorHTML('This jersey’s current details'));
+  }
+}
+function clearPageError() {
+  $$('[data-catalog-error]').forEach(el => el.remove());
+  [$('[data-grid]'), $('.season .grid'), $('.away .rail')].filter(Boolean).forEach(el => { el.hidden = false; });
+}
+
+let tools = {};
+export async function hydrate() {
+  clearPageError();
+  let data;
+  try { data = await catalog(); } catch { showPageError(); return; }
+  if ($('.hero .lineup')) hydrateHome(data);
+  if ($('[data-picks]')) startPicks(data, tools.bindRail);
+  refreshLooseCards(data);
+  syncSaved();
+  document.dispatchEvent(new CustomEvent('catalog', { detail: data }));
 }
 
 /* Product page */
@@ -137,42 +255,34 @@ function showReviews(record, productId) {
 document.addEventListener('error', e => { if (e.target.matches?.('img[data-drop]')) e.target.closest('button,a').remove(); }, true); // a missing photo takes its button with it
 
 async function startProduct(tools) {
-  const { product, store } = tools.page, record = await queryProductDetail(slugOf(product.url));
-  if (!record) return;
+  const { product, store } = tools.page, slug = slugOf(product.url);
+  let record;
+  try { record = await queryProductDetail(slug); } catch { return; } // the page-wide error state is shown by hydrate()
+  const buy = $('.pdp .buy');
+  if (!record) { // EXEQRA no longer lists this jersey
+    buy?.querySelector('.order')?.remove();
+    if (buy && !buy.querySelector('[data-gone]')) $('.buy-price', buy)?.insertAdjacentHTML('afterend', '<p class="sold-note" data-gone>This jersey isn’t listed right now. <a href="' + root + 'jerseys/">See every jersey</a>.</p>');
+    $('[data-sticky]')?.remove();
+    return;
+  }
   const before = stockKey(product, store), live = toProduct(record);
   Object.assign(product, merge(product, live)); // the order form already holds this object
+  const d = record.data;
+  if (d.product_name && $('.buy h1')) $('.buy h1').textContent = d.product_name;
+  if (d.jersey_version) { product.version = String(d.jersey_version).toLowerCase().split('_').map(w => w[0].toUpperCase() + w.slice(1)).join(' '); const tag = $('.version-tag'); if (tag) tag.textContent = product.version; }
+  const team = $('.buy-team');
+  if (team && d.team_name) team.textContent = [d.team_name, d.kit && (d.sport === 'Cricket' ? d.kit : d.kit + ' kit'), d.season && 'Season ' + d.season].filter(Boolean).join(', ');
+  const about = $('.facts p');
+  if (about && d.description && $('.facts h2')?.textContent === 'The jersey') about.textContent = d.description;
   showStock(tools, before);
   showPhotos(record, product.name, tools.bindGallery);
   showReviews(record, live.productId);
+  document.title = document.title.replace(/^.+?(?= jersey| \|)/, product.name);
 }
 
-/* Homepage: best sellers, new and featured jerseys share one rail. A jersey appears once, in the first list that has it. */
-async function startPicks(bindRail) {
-  const box = $('[data-picks]');
-  const answers = await Promise.allSettled(['is_best_seller', 'is_new_arrival', 'is_featured'].map(flag => queryMerchandisingRail(flag, 12)));
-  if (!answers.some(a => a.value?.records.length)) return;
-  const { products, extra = [], store } = await catalog(), seen = new Set();
-  const groups = answers.map((a, i) => [['Best sellers', 'New in', 'Featured'][i], (a.value?.records || []).map(toProduct).filter(p => p.slug && !seen.has(p.slug) && seen.add(p.slug)).map(p => {
-    const own = products.find(x => slugOf(x.path) === p.slug), other = extra.find(x => x.slug === p.slug) || p;
-    return own ? cardHTML(own, '(min-width:1100px) 23vw, (min-width:700px) 34vw, 66vw', true) : other.price && other.name ? extraCardHTML(other, store) : '';
-  }).filter(Boolean)]).filter(([, cards]) => cards.length);
-  if (!groups.length) return;
-  const rail = $('.rail', box), tabs = $('[data-pick-tabs]', box);
-  const show = i => {
-    $$('button', tabs).forEach((b, n) => b.setAttribute('aria-pressed', n === i));
-    rail.innerHTML = groups[i][1].join('');
-    rail.scrollLeft = 0;
-    rail.dispatchEvent(new Event('scroll'));
-    syncSaved();
-  };
-  tabs.innerHTML = groups.map(([label]) => '<button type="button">' + label + '</button>').join('');
-  $$('button', tabs).forEach((b, i) => b.addEventListener('click', () => show(i)));
-  box.hidden = false;
-  show(0);
-}
 
-export async function start(tools) {
+export async function start(t) {
+  tools = t || {};
   if (tools.page) await startProduct(tools).catch(() => {});
-  if ($('[data-picks]')) startPicks(tools.bindRail).catch(() => {});
-  refreshPage().catch(() => {});
+  await hydrate();
 }

@@ -65,7 +65,7 @@ They work on any page. The website doesn't count visits or orders from them.
 
 ### Live catalogue from EXEQRA: `exeqra` in `data/store.json`
 
-Off while `baseUrl` is empty: the shop then uses only the files here and never contacts EXEQRA. To switch it on, set `baseUrl`, rebuild and publish.
+`baseUrl` must be set: the shop reads its catalogue from EXEQRA, so without it search, the bag, saved jerseys and the jersey lists can’t load.
 
 | Field | What it does |
 | --- | --- |
@@ -74,10 +74,10 @@ Off while `baseUrl` is empty: the shop then uses only the files here and never c
 | `views` | The public view names. |
 
 - The server must allow requests from this site's address (CORS): methods `POST` and `OPTIONS`, headers `Content-Type`, `If-None-Match` and `x-exeqra-view-token`, with `ETag` exposed.
-- A jersey is matched by its `slug`, which must be the same in EXEQRA and `data/products.json`. Live prices, sizes, stock, extra photos and reviews then replace or add to the built page. Names, descriptions and the main photo stay as built.
-- A jersey only in EXEQRA appears in lists with a WhatsApp link, but has no page until you add it to `data/products.json`. A jersey missing from EXEQRA stays listed as built, so to hide it, mark it sold out or remove it here.
+- The shop reads its jerseys only from EXEQRA: names, descriptions, prices, sizes, stock, photos, categories and collections. There is no local catalogue file in the browser. `data/products.json` is only used by the build, to make the static pages that search engines and link previews see, and to know which jerseys have a page.
+- A jersey only in EXEQRA appears in lists with a WhatsApp link, but has no page until you add it to `data/products.json` and rebuild. A jersey missing from EXEQRA is no longer shown once the page loads.
 - `collections/?slug=…` shows a running collection.
-- If EXEQRA is slow or down, pages keep what was built. Search engines and link previews always see the built prices, so keep `data/products.json` up to date.
+- If EXEQRA is slow or down, jersey lists show a "couldn’t load" message with a Try again button, and search, bag and saved jerseys say they couldn’t load. Nothing falls back to an older copy. Search engines and link previews always see the built pages, so keep `data/products.json` up to date.
 
 ### Account page
 

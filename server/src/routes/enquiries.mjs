@@ -1,5 +1,5 @@
 // Records a WhatsApp enquiry order in EXEQRA through the "Record WhatsApp Enquiry Order" workflow.
-// The ingest token stays on the server: it is read from EXEQRA_INGEST_TOKEN and never sent to, or logged for, the browser.
+// The ingest token stays on the server: it is read from EXEQRA_ORDER_INGEST_TOKEN and never sent to, or logged for, the browser.
 // Shared by the standalone server (server/src/app.mjs) and the Vercel function (api/whatsapp-enquiry.js). No packages needed.
 import { HttpError, createLimiter, originAllowed, readJSON } from '../http.mjs';
 
@@ -115,7 +115,7 @@ export async function recordEnquiry(request, { env = process.env, fetch = global
     if (request.method !== 'POST') throw new HttpError(405, 'method', 'Not allowed.');
     const body = await readJSON(request);
     const enquiry = buildEnquiry(body);
-    const token = env.EXEQRA_INGEST_TOKEN?.trim();
+    const token = env.EXEQRA_ORDER_INGEST_TOKEN?.trim();
     if (!token) throw new HttpError(503, 'not_configured', 'Recording enquiries isn’t set up yet.');
     const url = env.EXEQRA_WHATSAPP_WORKFLOW_URL?.trim() || DEFAULT_WORKFLOW_URL;
     if (!/^https:\/\/[^/\s]+\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(url)) throw new HttpError(503, 'not_configured', 'Recording enquiries isn’t set up yet.');
@@ -129,7 +129,7 @@ export async function recordEnquiry(request, { env = process.env, fetch = global
       throw new HttpError(502, 'unavailable', 'The enquiry couldn’t be recorded.');
     }
     if (!res.ok) {
-      log('EXEQRA enquiry ingest failed (' + res.status + ')' + (res.status === 401 || res.status === 403 ? ': check EXEQRA_INGEST_TOKEN' : ''));
+      log('EXEQRA enquiry ingest failed (' + res.status + ')' + (res.status === 401 || res.status === 403 ? ': check EXEQRA_ORDER_INGEST_TOKEN' : ''));
       throw new HttpError(502, 'unavailable', 'The enquiry couldn’t be recorded.');
     }
     return Response.json({ ok: true, order_id: enquiry.data.order_id, order_number: enquiry.data.order_number }, { status: 200, headers });

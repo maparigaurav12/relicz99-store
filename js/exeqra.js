@@ -1,4 +1,5 @@
-// Reads the live catalogue from EXEQRA's public views. Loaded only when data/store.json has an exeqra.baseUrl.
+// Reads the live catalogue from EXEQRA's public views, the only source of jerseys, prices, stock, photos, categories and collections.
+// Loaded only when data/store.json has an exeqra.baseUrl.
 // The settings come from the page the build made, never from the address bar, so a link can't point the shop at another server.
 const TIMEOUT = 4000, MAX_PAGES = 5, PAGE = 50;
 
@@ -15,7 +16,7 @@ export const hasView = name => Boolean(view(name));
 /* One request. Answers are kept with their ETag, so asking again costs a 304 when nothing changed. */
 export class ExeqraError extends Error { constructor(message, status = 0) { super(message); this.status = status; } }
 const answers = new Map(), waiting = new Map(), STORE = 'relicz99-view:';
-let down = false; // after a server or network failure, the rest of this page uses the built-in catalogue without waiting again
+let down = false; // after a server or network failure, the rest of this page doesn't wait on EXEQRA again until a retry
 function remembered(key) {
   if (!answers.has(key)) { try { const v = JSON.parse(sessionStorage.getItem(STORE + key)); if (v?.etag) answers.set(key, v); } catch {} }
   return answers.get(key);
@@ -143,13 +144,17 @@ const children = (record, name) => record.include?.[name]?.records || [];
 const isOut = s => /OUT|UNAVAILABLE|SOLD/i.test(s || ''), isLow = s => /LOW/i.test(s || '');
 // The shop's own photos, as EXEQRA lists them (https://www.relicz99.com/assets/...). They are served from this site instead,
 // so pages keep the built files (and their sizes) rather than loading the same photo again from the live domain.
-const OWN_PHOTO = /^https?:\/\/(?:www\.)?relicz99\.com\/(assets\/products\/[A-Za-z0-9._-]+)$/i;
+const OWN_PHOTO = /^(?:https?:\/\/(?:www\.)?relicz99\.com)?\/?(assets\/products\/[A-Za-z0-9._-]+)$/i;
 export function safeURL(value) { // only real web addresses reach the page
   if (value && typeof value === 'object') value = value.url; // EXEQRA image fields arrive as { url }
   if (typeof value !== 'string' || !value) return '';
   const own = OWN_PHOTO.exec(value);
   if (own) return (globalThis.document?.documentElement?.dataset.root ?? '') + own[1];
-  try { const u = new URL(value, getExeqraConfig()?.baseUrl); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('//')) { // a relative path is this site's own file
+    const root = globalThis.document?.documentElement?.dataset.root ?? '';
+    return value.startsWith('/') ? root + value.replace(/^\/+/, '') : root + value.replace(/^\.\//, '');
+  }
+  try { const u = new URL(value, globalThis.location?.href); return /^https?:$/.test(u.protocol) ? u.href : ''; } catch { return ''; }
 }
 const inOrder = (a, b) => (number(a.data.display_order) ?? 1e6) - (number(b.data.display_order) ?? 1e6);
 
@@ -191,15 +196,103 @@ export const toReview = record => {
 };
 export const toReviews = record => { const r = record.include?.product_reviews, list = (r?.records || []).map(toReview).filter(x => x.rating); return { list, total: Math.max(number(r?.total) ?? 0, list.length) }; };
 
-/* The built-in catalogue with live prices and stock on top. Never fails: without an answer, it's the catalogue as built. */
+/* The catalogue, built only from EXEQRA. Nothing here reads a local catalogue file. */
 const slugOf = p => p.path.split('/').at(-2);
-export async function overlay(data) {
-  try {
-    const live = (await everyPage(page => queryFacetedProducts({ page, limit: PAGE }))).map(toProduct), bySlug = new Map(live.map(p => [p.slug, p]));
-    const products = data.products.map(p => merge(p, bySlug.get(slugOf(p)))), known = new Set(data.products.map(slugOf));
-    return { ...data, live: true, products, extra: live.filter(p => p.slug && p.name && p.price && !known.has(p.slug)) };
-  } catch { return data; }
+const titleCase = v => String(v || '').toLowerCase().split('_').filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(' ');
+const plain = v => typeof v === 'string' ? v.trim() : '';
+// The shop's own number for a jersey (bag, saved and recently viewed remember it). EXEQRA's R99-P007 is 7, the same number the pages were built with.
+function localId(productId, slug) {
+  const m = /^R99-P0*(\d+)$/i.exec(productId || '');
+  if (m) return Number(m[1]);
+  let h = 2166136261;
+  for (const c of String(productId || slug)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return 1000000 + (h % 1000000000);
 }
+const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', 'XXXL'];
+const sizeRank = s => { const i = SIZE_ORDER.indexOf(String(s).toUpperCase()); return i < 0 ? SIZE_ORDER.length : i; };
+
+let storeConfig;
+export function getStoreConfig() {
+  if (storeConfig === undefined) { try { storeConfig = JSON.parse(document.getElementById('store').textContent); } catch { storeConfig = {}; } }
+  return storeConfig;
+}
+
+// One EXEQRA product record, with its media, variants, categories and collections, as the jersey the shop draws.
+export function catalogProduct(record, { categories = new Map(), collections = new Map(), store = getStoreConfig() } = {}) {
+  const d = record.data, base = toProduct(record);
+  if (!d.slug || !base.name || !(base.price > 0)) return null;
+  const media = toMedia(record).filter(m => !m.video);
+  const primary = media.find(m => m.primary) || media[0];
+  const image = safeURL(d.primary_image_url) || primary?.src || '';
+  const mapped = children(record, 'product_category_mappings').map(m => categories.get(m.data.category_id)).filter(Boolean);
+  const category = mapped[0]?.name || plain(d.sport);
+  const variants = children(record, 'product_variants').map(v => v.data).filter(v => v.size && v.is_active !== false).sort((a, b) => (number(a.display_order) ?? 1e6) - (number(b.display_order) ?? 1e6));
+  const sizes = base.sizes ? [...base.sizes].sort((a, b) => sizeRank(a) - sizeRank(b) || variants.findIndex(v => String(v.size) === a) - variants.findIndex(v => String(v.size) === b)) : undefined;
+  const memberships = children(record, 'product_collection_items').map(m => ({ slug: collections.get(m.data.collection_id)?.slug, id: m.data.collection_id, order: number(m.data.display_order) ?? 1e6 })).filter(m => m.slug);
+  const version = d.jersey_version ? titleCase(d.jersey_version) : store.version || '';
+  const team = plain(d.team_name), kit = plain(d.kit), colour = plain(d.color);
+  const pages = store.pages;
+  const p = {
+    ...base,
+    id: localId(d.product_id, d.slug),
+    slug: d.slug,
+    team, category, sport: plain(d.sport) || category, season: plain(d.season), kit, colour, color: colour || base.color,
+    version,
+    description: plain(d.description), shortDescription: plain(d.short_description), sku: plain(d.sku),
+    path: 'jerseys/' + d.slug + '/',
+    url: (store.siteUrl || '') + 'jerseys/' + d.slug + '/',
+    image,
+    media,
+    hasPage: !Array.isArray(pages) || pages.includes(d.slug),
+    categoryIds: children(record, 'product_category_mappings').map(m => m.data.category_id),
+    collections: memberships,
+    displayOrder: number(d.display_order) ?? 1e6,
+    flags: { featured: d.is_featured === true, bestSeller: d.is_best_seller === true, newArrival: d.is_new_arrival === true, trending: d.is_trending === true },
+    live: true
+  };
+  if (sizes) p.sizes = sizes;
+  p.terms = [d.search_keywords, p.name, team, p.category, p.season, kit, colour, version, (store.teamAliases?.[team] || []).join(' '), p.category === 'Football' && !kit ? 'home' : ''].map(x => String(x || '')).join(' ')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return p;
+}
+
+let catalogPromise;
+const inOrderSort = (a, b) => (number(a.display_order) ?? 1e6) - (number(b.display_order) ?? 1e6);
+async function buildCatalog() {
+  const store = getStoreConfig();
+  const all = (name, body) => everyPage(page => queryPublicView(view(name), { ...body, page, limit: PAGE }, { retry: true }));
+  const [products, cats, cols] = await Promise.all([
+    all('products', { include: {
+      product_media: { select: ['media_url', 'thumbnail_url', 'alt_text', 'media_type', 'is_primary', 'display_order', 'is_active'], sort: byOrder, limit: 20 },
+      product_variants: { select: ['variant_id', 'sku', 'size', 'color', 'selling_price', 'compare_at_price', 'available_quantity', 'stock_status', 'is_active', 'display_order'], sort: byOrder, limit: 20 },
+      product_category_mappings: { select: ['category_id', 'is_primary', 'display_order'], limit: 10 },
+      product_collection_items: { select: ['collection_id', 'display_order'], limit: 20 }
+    }, sort: byOrder }),
+    all('categories', { select: ['category_id', 'category_name', 'slug', 'description', 'category_image_url', 'display_order', 'parent_category_id'], sort: byOrder }),
+    all('collections', { select: ['collection_id', 'collection_name', 'slug', 'description', 'banner_image_url', 'display_order'], sort: byOrder }).catch(() => [])
+  ]);
+  const categories = cats.map(r => r.data).filter(c => c.category_id && c.category_name).sort(inOrderSort).map(c => ({ id: c.category_id, name: c.category_name, slug: c.slug || '', label: c.category_name, description: c.description || '', image: safeURL(c.category_image_url), parent: c.parent_category_id || '' }));
+  const collections = cols.map(r => r.data).filter(c => c.collection_id).sort(inOrderSort).map(c => ({ id: c.collection_id, name: c.collection_name || '', slug: c.slug || '', description: c.description || '', banner: safeURL(c.banner_image_url) }));
+  const byCat = new Map(categories.map(c => [c.id, c])), byCol = new Map(collections.map(c => [c.id, c]));
+  const list = products.filter(r => r.data.is_active !== false && !/INACTIVE|ARCHIVED|DRAFT/i.test(r.data.product_status || ''))
+    .map(r => catalogProduct(r, { categories: byCat, collections: byCol, store })).filter(Boolean)
+    .sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id);
+  if (!list.length) throw new ExeqraError('EXEQRA sent no jerseys');
+  const seen = new Set();
+  for (const p of list) { while (seen.has(p.id)) p.id++; seen.add(p.id); }
+  return {
+    live: true, source: 'exeqra',
+    store: { whatsappNumber: store.whatsappNumber, whatsappDisplay: store.whatsappDisplay, sizes: store.sizes || ['S', 'M', 'L', 'XL', 'XXL'], maxQuantity: store.maxQuantity || 10 },
+    products: list, categories, collections, extra: []
+  };
+}
+// The catalogue for this page. Rejects when EXEQRA can't be read, so callers show an honest error instead of old data.
+export function loadCatalog() {
+  catalogPromise ||= buildCatalog().catch(e => { catalogPromise = undefined; throw e; });
+  return catalogPromise;
+}
+export function forgetCatalog() { catalogPromise = undefined; down = false; }
+
 // Which jerseys on the site match a search or filter, asked of EXEQRA. Returns their slugs and any jersey the site has no page for.
 export async function matching(filters) {
   const list = (await everyPage(page => queryFacetedProducts({ ...filters, page }))).map(toProduct);

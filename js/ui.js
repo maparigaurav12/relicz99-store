@@ -9,12 +9,17 @@ export const openDialog = d => { if (d && !d.open) d.showModal(); };
 /* Live catalogue: only there when the build was given an EXEQRA address. Otherwise this is null and nothing extra is loaded. */
 export const exeqra = document.getElementById('exeqra') ? import('./exeqra.js').catch(() => null) : null;
 
-/* Catalogue: loaded the first time something needs it, with live prices and stock when they're available */
+/* Catalogue: loaded from EXEQRA the first time something needs it. Rejects when EXEQRA can't be read; there is no local copy. */
 let catalogPromise;
 export function catalog() {
-  catalogPromise ||= fetch(root + 'assets/catalog.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async data => (exeqra && (await exeqra)?.overlay(data)) || data).catch(e => { catalogPromise = undefined; throw e; });
+  catalogPromise ||= (async () => {
+    const api = exeqra && await exeqra;
+    if (!api) throw new Error('EXEQRA is not set up');
+    return api.loadCatalog();
+  })().catch(e => { catalogPromise = undefined; throw e; });
   return catalogPromise;
 }
+export async function retryCatalog() { catalogPromise = undefined; const api = exeqra && await exeqra; api?.forgetCatalog(); return catalog(); }
 
 /* Browser storage. Nothing here leaves the device. Falls back to memory when storage is blocked or full. */
 const PREFIX = 'relicz99:', memory = {};
@@ -35,12 +40,21 @@ addEventListener('storage', e => { if (e.key === null || e.key.startsWith(PREFIX
 addEventListener('pageshow', e => { if (e.persisted) document.dispatchEvent(new CustomEvent('saved')); });
 
 /* Pieces drawn in the browser */
-export const photoHTML = (p, sizes, alt = '') => p.photo
+export const photoHTML = (p, sizes, alt = '') => p.image
+  ? '<img src="' + esc(p.image) + '" sizes="' + sizes + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-initials="' + esc(initials(p.name)) + '">'
+  : p.photo
   ? '<img src="' + root + p.photo.base + '-400.webp" srcset="' + p.photo.widths.map(w => root + p.photo.base + '-' + w + '.webp ' + w + 'w').join(', ') + '" sizes="' + sizes + '" alt="' + esc(alt) + '" loading="lazy" decoding="async"' + (p.photo.bleed ? ' class="bleed"' : '') + ' data-initials="' + esc(initials(p.name)) + '">'
   : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>';
 const arrow = '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
-export const cardHTML = (p, sizes, order = false) => '<article class="card' + (p.soldOut ? ' is-out' : '') + '"><div class="card-photo">' + photoHTML(p, sizes, p.name + ' jersey') + flagHTML(p) + saveButton(p) + '</div>' +
-  '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<h3><a href="' + root + p.path + '">' + esc(p.name) + '</a></h3>' + (order ? '</div><div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p><button type="button" class="card-order" data-quick="' + p.id + '" data-href="' + root + p.path + '"><span>' + (p.soldOut ? 'View jersey' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></span>' + arrow + '</button></div></article>' : '<p class="card-price">' + priceHTML(p) + '</p></div></article>');
+export const cardHTML = (p, sizes, order = false) => {
+  const linked = p.hasPage !== false, name = linked ? '<a href="' + root + p.path + '">' + esc(p.name) + '</a>' : esc(p.name);
+  const open = p.soldOut ? '' : (p.sizes || ['S', 'M', 'L', 'XL', 'XXL']).filter(x => !(p.soldOutSizes || []).includes(x)).join('|');
+  return '<article class="card' + (p.soldOut ? ' is-out' : '') + '" data-id="' + p.id + '" data-team="' + esc(p.team || '') + '" data-kit="' + esc(p.kit || '') + '" data-season="' + esc(p.season || '') + '" data-colour="' + esc(p.colour || '') + '" data-price="' + p.price +
+  '" data-size="' + esc(open) + '" data-name="' + esc(p.name) + '" data-terms="' + esc(p.terms || p.name) + '"><div class="card-photo">' + (linked ? '' : '') + photoHTML(p, sizes, p.name + ' jersey') + flagHTML(p) + (linked ? saveButton(p) : '') + '</div>' +
+  '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<h3>' + name + '</h3>' + (p.colour ? '<p class="card-meta">' + esc(p.colour) + '</p>' : '') + '</div>' +
+  '<div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p>' + (linked ? '<button type="button" class="card-order" data-quick="' + p.id + '" data-href="' + root + p.path + '"><span>' + (p.soldOut ? 'View jersey' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></span>' + arrow + '</button>' : '<a class="card-order" target="_blank" rel="noopener" href="' + esc(waLink(storeNumber(), p.soldOut ? 'Hi! Please tell me when this jersey is back in stock:\n\nProduct: ' + p.name + '\nSize: ' : "Hi! I'm interested in ordering:\n\nProduct: " + p.name + '\nPrice: ' + money(p.price) + '\nSize: ')) + '">' + (p.soldOut ? 'Ask us' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></a>') + '</div></article>';
+};
+const storeNumber = () => { try { return JSON.parse(document.getElementById('store').textContent).whatsappNumber || ''; } catch { return ''; } };
 // A jersey that is in EXEQRA but has no page here yet. It can be asked for on WhatsApp, not opened, saved or put in the bag.
 export const extraCardHTML = (p, store) => '<article class="card is-extra' + (p.soldOut ? ' is-out' : '') + '"><div class="card-photo">' + (p.image ? '<img src="' + esc(p.image) + '" alt="' + esc(p.name) + ' jersey" loading="lazy" decoding="async" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + flagHTML(p) + '</div><div class="card-text"><h3>' + esc(p.name) + '</h3></div>' +
   '<div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p><a class="card-order" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, p.soldOut ? 'Hi! Please tell me when this jersey is back in stock:\n\nProduct: ' + p.name + '\nSize: ' : "Hi! I'm interested in ordering:\n\nProduct: " + p.name + '\nPrice: ' + money(p.price) + '\nSize: ')) + '">' + (p.soldOut ? 'Ask us' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></a></div></article>';

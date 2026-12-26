@@ -278,7 +278,7 @@ describe('WhatsApp enquiry', () => {
 
   test('a multi-item bag is forwarded as { data } with the Bearer ingest token, and totals are worked out again', async () => {
     const url = await startIngest();
-    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const r = await post(enquiry({ discount_amount: 100 }));
     assert.equal(r.status, 200, JSON.stringify(r.body));
     assert.equal(r.body.ok, true);
@@ -301,7 +301,7 @@ describe('WhatsApp enquiry', () => {
   });
   test('a single jersey keeps ids the shop supplied, and a discount never exceeds the subtotal', async () => {
     const url = await startIngest();
-    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const r = await post(enquiry({ order_id: 'ORD-20261226-0001', order_number: 'R99-1001', discount_amount: 5000, items: [{ order_item_id: 'ORD-20261226-0001-1', product_id: 'R99-P001', product_name: 'Manchester United 26/27', quantity: 2, unit_price: '1199' }] }));
     assert.equal(r.status, 200);
     const d = ingest[0].body.data;
@@ -311,7 +311,7 @@ describe('WhatsApp enquiry', () => {
   });
   test('bad requests are refused with 400 and nothing is sent to EXEQRA', async () => {
     const url = await startIngest();
-    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const item = enquiry().items[0];
     for (const body of [{}, enquiry({ items: [] }), enquiry({ items: 'x' }), enquiry({ items: [{ ...item, product_id: '' }] }), enquiry({ items: [{ ...item, product_name: ' ' }] }),
       enquiry({ items: [{ ...item, quantity: 0 }] }), enquiry({ items: [{ ...item, quantity: 1.5 }] }), enquiry({ items: [{ ...item, unit_price: -1 }] }), enquiry({ items: [{ ...item, unit_price: 'abc' }] }),
@@ -325,7 +325,7 @@ describe('WhatsApp enquiry', () => {
     assert.equal((await call('GET', '/api/whatsapp-enquiry', { token: null })).status, 405);
     assert.equal(ingest.length, 0);
   });
-  test('without EXEQRA_INGEST_TOKEN it answers 503 and sends nothing', async () => {
+  test('without EXEQRA_ORDER_INGEST_TOKEN it answers 503 and sends nothing', async () => {
     const url = await startIngest();
     start(seed(), { EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const r = await post(enquiry());
@@ -335,7 +335,7 @@ describe('WhatsApp enquiry', () => {
   });
   test('when EXEQRA refuses, the shop gets 502 and the token is not revealed', async () => {
     const url = await startIngest(401);
-    start(seed(), { EXEQRA_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const r = await post(enquiry());
     assert.equal(r.status, 502);
     assert.equal(JSON.stringify(r.body).includes(INGEST), false);
