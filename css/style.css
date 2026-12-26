@@ -1043,3 +1043,38 @@ input[aria-invalid]{border-color:var(--red)!important}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after,::backdrop{animation:none!important;transition:none!important}
 }
+
+/* Loading skeletons for listing surfaces drawn from EXEQRA */
+.skel-photo,.skel-line,.skel-hero,.skel-tab,.skel-sport .sport-photo{background:var(--stone);animation:wait 1.4s ease-in-out infinite alternate}
+.skel-card{min-width:0}
+.skel-card .skel-photo{aspect-ratio:4/5}
+.skel-line{height:.8em;margin-top:var(--s3);width:70%}
+.skel-line.short{width:40%;margin-top:var(--s2)}
+[data-intro] .skel-line{display:block;width:min(320px,70%);margin-top:.3em}
+.skel-hero{display:block}
+.lineup .skel-hero{position:relative;flex:none;height:calc(var(--h)*var(--k,.8));aspect-ratio:4/5;margin:0 -1.7vw;opacity:.12}
+.skel-sport{background:var(--stone)}
+.skel-sport .sport-text h3,.skel-sport .sport-text p{color:transparent}
+.skel-tab{display:block;flex:none;width:96px;height:var(--tap)}
+.rail .rail-skel{flex:none;width:clamp(220px,25vw,340px)}
+.away .rail .rail-skel{width:clamp(220px,25vw,340px)}
+[data-teams] .skel-line,[data-india-list] .skel-line{height:clamp(2rem,5vw,4.5rem);width:min(520px,80%);margin-top:var(--s3)}
+[data-india-list] .skel-line{height:28px;opacity:.25}
+.menu [data-team-chips]:empty,.search [data-team-chips]:empty{min-height:var(--tap)}
+.foot-collections{margin-top:var(--s4)}
+.foot-collections a{display:block;padding:7px 0;color:var(--soft);transition:color .2s}
+@media (hover:hover){.foot-collections a:hover{color:var(--gold)}}
+
+/* Collections index */
+.collections-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s7) var(--gutter)}
+.collection-tile{display:block;color:inherit;text-decoration:none}
+.collection-tile-photo{aspect-ratio:4/5;background:var(--stone);overflow:hidden}
+.collection-tile-photo img{width:100%;height:100%;object-fit:contain;transition:transform .6s var(--ease)}
+.collection-tile-text{padding-top:var(--s3)}
+.collection-tile h2{font-size:var(--t-xl);font-weight:700}
+.collection-tile p{margin-top:var(--s1);color:var(--muted);max-width:36ch}
+.collection-tile-count{display:inline-block;margin-top:var(--s2);font-size:var(--t-s);font-weight:600}
+@media (hover:hover){.collection-tile:hover img{transform:scale(1.03)}.collection-tile:hover h2{color:var(--gold-ink,inherit)}}
+@media (max-width:899px){.collections-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6) var(--gutter)}}
+@media (max-width:599px){.collections-grid{grid-template-columns:1fr}}
+@media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -7vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}}

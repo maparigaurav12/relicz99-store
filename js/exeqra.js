@@ -247,6 +247,7 @@ export function catalogProduct(record, { categories = new Map(), collections = n
     categoryIds: children(record, 'product_category_mappings').map(m => m.data.category_id),
     collections: memberships,
     displayOrder: number(d.display_order) ?? 1e6,
+    createdAt: record._createdAt || d._createdAt || '',
     flags: { featured: d.is_featured === true, bestSeller: d.is_best_seller === true, newArrival: d.is_new_arrival === true, trending: d.is_trending === true },
     live: true
   };

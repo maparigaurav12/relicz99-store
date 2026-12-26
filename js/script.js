@@ -300,7 +300,8 @@ $('[data-fit]').addEventListener('submit', e => {
 });
 
 /* Home: hovering a team shows its jersey */
-$$('[data-team-photo]').forEach(a => ['pointerenter', 'focus'].forEach(type => a.addEventListener(type, () => $$('[data-photo]').forEach(d => d.classList.toggle('on', d.dataset.photo === a.dataset.teamPhoto)))));
+// The team list is drawn from EXEQRA after load, so listen on the document rather than on each link.
+for (const type of ['pointerover', 'focusin']) document.addEventListener(type, e => { const a = e.target.closest?.('[data-team-photo]'); if (a) $$('[data-photo]').forEach(d => d.classList.toggle('on', d.dataset.photo === a.dataset.teamPhoto)); });
 
 /* Live prices, stock, photos and reviews, when the shop is connected to EXEQRA */
 if (exeqra) import('./live.js').then(m => m.start({ page, bindPageOrder, unbindPageOrder, bindNotify, bindGallery, bindRail })).catch(() => {});

@@ -26,23 +26,17 @@
     {
       "name": "Football",
       "slug": "football",
-      "label": "Football",
-      "cover": 7,
-      "banner": 1
+      "label": "Football"
     },
     {
       "name": "Cricket",
       "slug": "cricket",
-      "label": "Cricket",
-      "cover": 11,
-      "banner": 12
+      "label": "Cricket"
     },
     {
       "name": "Formula 1",
       "slug": "formula-1",
-      "label": "Formula 1",
-      "cover": 22,
-      "banner": 21
+      "label": "Formula 1"
     }
   ],
   "hero": [
@@ -53,7 +47,6 @@
     12
   ],
   "versionPhoto": 20,
-  "awayRail": "Away",
   "teamAliases": {
     "Manchester United": [
       "Man Utd",

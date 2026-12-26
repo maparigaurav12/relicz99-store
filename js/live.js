@@ -1,4 +1,4 @@
-// Draws the jerseys on pages from EXEQRA, the only catalogue. The pages are built with a copy for search engines and link previews;
+// Draws the jerseys on pages from EXEQRA, the only catalogue. Listing surfaces are built as empty skeletons;
 // once the page runs, every jersey list, price and detail comes from EXEQRA. If EXEQRA doesn't answer, the page says so and offers to try again.
 import { esc, money, onSale, priceHTML, flagHTML, orderForm, initials } from './shared.js';
 import { $, $$, root, catalog, retryCatalog, cardHTML } from './ui.js';
@@ -38,47 +38,107 @@ function fillGrid(box, items, sizes = CARD_SIZES, order = false) {
 }
 
 /* Homepage */
+const arrowIcon = '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+const cfg = storeConfig();
+const sportPages = new Set(cfg.sportPages || []);
+// A sport with its own static page keeps it; any category added in EXEQRA later is listed at jerseys/?sport=<slug>.
+export const sportHref = slug => root + (sportPages.has(slug) ? slug + '/' : 'jerseys/?sport=' + encodeURIComponent(slug));
+const inCategory = (products, cat) => products.filter(p => p.categoryIds.includes(cat.id) || p.category === cat.name || p.sport === cat.name);
+const topCategories = categories => categories.filter(c => !c.parent);
+const plural = n => n + (n === 1 ? ' jersey' : ' jerseys');
+const priceFrom = items => { const a = items.map(p => p.price), lo = Math.min(...a); return (lo === Math.max(...a) ? '' : 'from ') + money(lo); };
+// Jerseys in an EXEQRA collection, in the order set on the collection.
+export const inCollection = (products, slug) => products.filter(p => p.collections?.some(c => c.slug === slug))
+  .sort((a, b) => a.collections.find(c => c.slug === slug).order - b.collections.find(c => c.slug === slug).order || a.displayOrder - b.displayOrder);
+const photo = (p, sizes, alt = '') => p.image ? '<img src="' + esc(p.image) + '" sizes="' + sizes + '" alt="' + esc(alt) + '" loading="lazy" decoding="async" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo" role="img" aria-label="' + esc(p.name) + ', photo coming soon"><span>' + esc(initials(p.name)) + '</span></div>';
+
 function hydrateHome(data) {
-  const { products, categories } = data, cfg = storeConfig();
-  const bySlug = new Map(products.map(p => [p.slug, p]));
-  // Hero line-up: the jerseys picked in the settings, else the first ones EXEQRA lists.
+  const { products, categories, collections = [] } = data;
+  // Hero line-up: the first 5 jerseys of EXEQRA's "featured" collection, in its item order.
   const hero = $('.hero .lineup');
   if (hero) {
-    const picked = (cfg.hero || []).map(slug => bySlug.get(slug)).filter(Boolean);
-    const list = picked.length ? picked : products.slice(0, 5);
-    $$('a', hero).forEach((a, i) => {
-      const p = list[i];
-      if (!p) { a.hidden = true; return; }
-      a.hidden = false; a.href = root + p.path;
-      const img = $('img', a); if (img && p.image) { img.removeAttribute('srcset'); img.src = p.image; img.alt = p.name + ' jersey'; }
-      const span = $('span', a); if (span) span.textContent = p.name;
-    });
+    const featured = inCollection(products, 'featured');
+    const list = (featured.length ? featured : products).slice(0, 5);
+    hero.innerHTML = list.map((p, i) => '<a href="' + root + p.path + '" class="n' + i + '">' + (p.image ? '<img src="' + esc(p.image) + '" sizes="' + (i === 2 ? '(min-width:900px) 27vw, (min-width:700px) 42vw, 77vw' : '(min-width:900px) 24vw, (min-width:700px) 37vw, 62vw') + '" alt="' + esc(p.name + ' jersey') + '"' + (i === 2 ? ' fetchpriority="high"' : ' decoding="async"') + ' data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '</span></a>').join('');
+    hero.removeAttribute('aria-busy');
   }
-  // Shop by sport: counts and prices from EXEQRA.
-  $$('.sports .sport').forEach(a => {
-    const slug = a.getAttribute('href').replace(/\/$/, '').split('/').pop();
-    const cat = categories.find(c => c.slug === slug);
-    const items = products.filter(p => cat ? p.categoryIds.includes(cat.id) || p.category === cat.name : p.category.toLowerCase().replace(/\s+/g, '-') === slug);
-    const text = $('.sport-text p', a);
-    if (text && items.length) { const prices = items.map(p => p.price), lo = Math.min(...prices); text.textContent = items.length + (items.length === 1 ? ' jersey, ' : ' jerseys, ') + (lo === Math.max(...prices) ? '' : 'from ') + money(lo); }
-    if (cat?.label) $('.sport-text h3', a).textContent = cat.label;
+  // Shop by sport: EXEQRA categories in display order, with live counts, lowest prices and category images.
+  const sports = $('[data-sports]');
+  if (sports) {
+    sports.innerHTML = topCategories(categories).map(c => {
+      const items = inCategory(products, c), img = c.image || items[0]?.image || '';
+      return '<a class="sport ' + esc(c.slug) + '" id="' + esc(c.slug) + '" href="' + esc(sportHref(c.slug)) + '"><div class="sport-text"><h3>' + esc(c.label || c.name) + '</h3><p>' + (items.length ? plural(items.length) + ', ' + priceFrom(items) : 'Coming soon') + '</p></div><div class="sport-photo">' + (img ? '<img src="' + esc(img) + '" sizes="(min-width:700px) 45vw, 100vw" alt="" loading="lazy" decoding="async">' : '') + '</div>' + arrowIcon + '</a>';
+    }).join('');
+    sports.closest('section').hidden = !sports.children.length;
+    sports.removeAttribute('aria-busy');
+  }
+  // Collection sections: "26/27 club jerseys" grid and "Away days" rail, straight from EXEQRA's collections.
+  $$('[data-home-collection]').forEach(section => {
+    const slug = section.dataset.homeCollection, col = collections.find(c => c.slug === slug), items = col ? inCollection(products, slug) : [];
+    section.removeAttribute('aria-busy');
+    if (!items.length) { section.hidden = true; return; }
+    section.hidden = false;
+    const heading = $('[data-collection-heading]', section);
+    if (heading) heading.textContent = col.name || '';
+    const more = $('[data-collection-more]', section);
+    if (more) { more.href = root + 'collections/?slug=' + encodeURIComponent(slug); more.childNodes[0].textContent = 'See all ' + items.length; more.hidden = false; }
+    const grid = $('[data-collection-grid]', section);
+    if (grid) grid.innerHTML = items.map((p, i) => cardHTML(p, i ? '(min-width:900px) 24vw, 50vw' : '(min-width:900px) 46vw, 100vw', true)).join('');
+    const rail = $('[data-collection-rail]', section);
+    if (rail) { rail.innerHTML = items.map(p => cardHTML(p, '(min-width:1100px) 25vw, (min-width:700px) 34vw, 68vw', true)).join(''); rail.setAttribute('aria-label', (col.name || 'Collection') + ' jerseys, scrolls sideways'); rail.dispatchEvent(new Event('scroll')); }
   });
-  const football = products.filter(p => p.category === 'Football');
-  const season = $('.season .grid');
-  if (season) {
-    const items = football.filter(p => p.kit !== (cfg.awayRail || 'Away')).slice(0, season.children.length || 5);
-    if (items.length) fillGrid(season, items, '(min-width:900px) 24vw, 50vw', true);
-    const more = $('.season .more'); if (more) more.childNodes[0].textContent = 'See all ' + football.length;
+  // One India: the Cricket category's jerseys, labelled by kit.
+  const india = $('[data-india]');
+  if (india) {
+    const cricket = categories.find(c => c.slug === 'cricket' || /^cricket$/i.test(c.name));
+    const items = cricket ? inCategory(products, cricket) : [];
+    india.removeAttribute('aria-busy');
+    india.hidden = !items.length;
+    if (items.length) {
+      $('#india-title', india).textContent = 'One India, ' + ({ 2: 'two', 3: 'three', 4: 'four', 5: 'five' }[items.length] || 'every') + (items.length > 1 && items.length < 6 ? ' formats' : ' format' + (items.length > 1 ? 's' : ''));
+      $('[data-india-list]', india).innerHTML = items.map(p => '<li><a href="' + root + p.path + '"><span>' + esc(p.kit || p.name) + '</span><span>' + money(p.price) + '</span>' + arrowIcon + '</a></li>').join('');
+      const back = items.findIndex(p => /^test$/i.test(p.kit)) >= 0 ? items.findIndex(p => /^test$/i.test(p.kit)) : 0;
+      $('[data-india-photos]', india).innerHTML = items.map((p, i) => '<a class="' + (i === back && items.length > 1 ? 'back' : 'front') + '" href="' + root + p.path + '" tabindex="-1">' + photo(p, '(min-width:900px) 32vw, 60vw', p.name + ' jersey') + '</a>').join('');
+    }
   }
-  const away = $('.away .rail');
-  if (away) {
-    const items = products.filter(p => p.kit === (cfg.awayRail || 'Away'));
-    if (items.length) fillGrid(away, items, '(min-width:1100px) 25vw, (min-width:700px) 34vw, 68vw', true);
+  // Find your team: distinct team names from EXEQRA products.
+  const teamsBox = $('[data-teams]');
+  if (teamsBox) {
+    const teams = teamList(products);
+    teamsBox.innerHTML = teams.map((t, i) => '<li><a href="' + esc(teamHref(t)) + '" data-team-photo="' + i + '">' + esc(t.name) + '</a></li>').join('');
+    const pics = $('[data-team-photos]');
+    if (pics) pics.innerHTML = teams.map((t, i) => '<div data-photo="' + i + '"' + (i ? '' : ' class="on"') + '>' + photo(t.items[0], '34vw') + '</div>').join('');
+    teamsBox.closest('section').hidden = !teams.length;
+    teamsBox.closest('section').removeAttribute('aria-busy');
   }
   // Prices quoted in sentences.
   $$('[data-prices]').forEach(el => {
     const all = products.filter(p => !el.dataset.prices || p.category === el.dataset.prices).map(p => p.price);
     if (all.length) { const lo = Math.min(...all); el.textContent = (lo === Math.max(...all) ? '' : 'from ') + money(lo); }
+  });
+}
+
+/* Teams, menu counts and collection links, on every page */
+export function teamList(products) {
+  const names = [...new Set(products.map(p => p.team).filter(Boolean))];
+  return names.map(name => ({ name, items: products.filter(p => p.team === name) }));
+}
+const teamHref = t => root + (t.items.length === 1 ? t.items[0].path : 'jerseys/?team=' + encodeURIComponent(t.name));
+function hydrateShared(data) {
+  const { products, categories, collections = [] } = data;
+  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamHref(t)) + '">' + esc(t.name) + '</a>').join('');
+  $$('[data-team-chips]').forEach(box => { box.innerHTML = chips; box.removeAttribute('aria-busy'); box.closest('div:not(.chips)')?.toggleAttribute?.('hidden', false); });
+  // Mobile menu: sports from EXEQRA categories, with live counts.
+  const menu = $('#menu nav[aria-label="Mobile"]');
+  if (menu) {
+    const here = location.pathname;
+    const rows = [...topCategories(categories).map(c => [sportHref(c.slug), c.label || c.name, inCategory(products, c).length]), [root + 'jerseys/', 'All jerseys', products.length], [root + 'collections/', 'Collections', null]];
+    menu.innerHTML = rows.map(([href, label, n]) => '<a href="' + esc(href) + '"' + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
+  }
+  // Footer: the live EXEQRA collections.
+  $$('[data-foot-collections]').forEach(box => {
+    box.innerHTML = collections.filter(c => c.slug).map(c => '<a href="' + root + 'collections/?slug=' + encodeURIComponent(c.slug) + '">' + esc(c.name || c.slug) + '</a>').join('');
+    box.hidden = !box.children.length;
   });
 }
 
@@ -101,7 +161,7 @@ function startPicks(data, bindRail) {
   $$('button', tabs).forEach((b, i) => b.addEventListener('click', () => show(i)));
   box.hidden = false;
   show(0);
-  bindRail?.();
+  bindRail?.($('.rail', box));
 }
 
 /* Other cards on a page (related jerseys, "more from"): refresh from EXEQRA and drop jerseys it no longer lists. */
@@ -117,7 +177,7 @@ function refreshLooseCards(data) {
 }
 
 function showPageError() {
-  const spots = [$('[data-grid]'), $('.season .grid'), $('.away .rail')].filter(Boolean);
+  const spots = [$('[data-grid]'), ...$$('[data-home-collection] [data-collection-grid], [data-home-collection] [data-collection-rail]')].filter(Boolean);
   for (const spot of spots) {
     spot.innerHTML = '';
     if (!spot.parentElement.querySelector('[data-catalog-error]')) spot.insertAdjacentHTML('beforebegin', errorHTML('Jerseys'));
@@ -131,7 +191,8 @@ function showPageError() {
 }
 function clearPageError() {
   $$('[data-catalog-error]').forEach(el => el.remove());
-  [$('[data-grid]'), $('.season .grid'), $('.away .rail')].filter(Boolean).forEach(el => { el.hidden = false; });
+  [$('[data-grid]'), ...$$('[data-home-collection] [data-collection-grid], [data-home-collection] [data-collection-rail]')].filter(Boolean).forEach(el => { el.hidden = false; });
+  $$('[data-home-collection]').forEach(el => { el.hidden = false; });
 }
 
 let tools = {};
@@ -141,6 +202,7 @@ export async function hydrate() {
   try { data = await catalog(); } catch { showPageError(); return; }
   if ($('.hero .lineup')) hydrateHome(data);
   if ($('[data-picks]')) startPicks(data, tools.bindRail);
+  hydrateShared(data);
   refreshLooseCards(data);
   syncSaved();
   document.dispatchEvent(new CustomEvent('catalog', { detail: data }));
