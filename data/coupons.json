@@ -1,0 +1,27 @@
+[
+  {
+    "code": "WELCOME5",
+    "type": "percent",
+    "value": 5,
+    "firstOrderOnly": true,
+    "stackable": false,
+    "enabled": false
+  },
+  {
+    "code": "DOUBLE100",
+    "type": "fixed",
+    "value": 100,
+    "minCartValue": 2000,
+    "stackable": false,
+    "enabled": false
+  },
+  {
+    "code": "CREATOR10",
+    "type": "percent",
+    "value": 10,
+    "creatorCode": true,
+    "singleUsePerCustomer": true,
+    "stackable": false,
+    "enabled": false
+  }
+]

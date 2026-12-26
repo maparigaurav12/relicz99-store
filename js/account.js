@@ -1,0 +1,45 @@
+// Account page: shows what this browser has saved. There is no sign-in yet, so nothing here is fetched from a customer record.
+import { esc, money } from './shared.js';
+import { $, root, catalog, cardHTML, forgetAll } from './ui.js';
+import { attribution } from './attribution.js';
+import { addToBag, bagLines, enquiries, renderBag } from './cart.js';
+import { saved, syncSaved } from './wishlist.js';
+
+const jerseys = n => n + (n === 1 ? ' jersey' : ' jerseys');
+const day = at => new Date(at).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+let drawing = 0;
+
+async function draw() {
+  const turn = ++drawing, from = attribution().referral;
+  $('[data-came-from]').hidden = !from;
+  if (from) $('[data-came-from] strong').textContent = from;
+  let data, bag;
+  try { [data, bag] = await Promise.all([catalog(), bagLines()]); } catch { $('[data-local-error]').textContent = 'Your saved jerseys couldn’t load. Check your connection and refresh the page.'; return; }
+  if (turn !== drawing) return;
+  $('[data-local-error]').textContent = '';
+  const find = id => data.products.find(p => p.id === id);
+
+  const live = bag.lines.filter(l => !l.gone), n = live.reduce((sum, l) => sum + l.quantity, 0);
+  $('[data-my-bag]').innerHTML = live.length
+    ? '<p class="mine-big">' + jerseys(n) + '</p><p>' + money(live.reduce((sum, l) => sum + l.product.price * l.quantity, 0)) + ' before any codes.</p><button type="button" class="btn btn-gold" data-open="cart">View bag</button>'
+    : '<p>Your bag is empty.</p><a class="link" href="' + root + 'jerseys/">Shop jerseys</a>';
+
+  const past = enquiries().map(e => ({ ...e, items: e.items.map(i => ({ ...i, product: find(i.id) })).filter(i => i.product) })).filter(e => e.items.length);
+  $('[data-my-enquiries]').innerHTML = past.length
+    ? '<ul class="past">' + past.map((e, i) => '<li><div><h4>' + esc(day(e.at)) + '</h4><p>' + e.items.map(x => esc(x.product.name) + ', size ' + esc(x.size) + (x.quantity > 1 ? ' × ' + x.quantity : '')).join('<br>') + '</p></div><button type="button" class="link" data-again="' + i + '">Add to bag again<span class="sr">, ' + esc(day(e.at)) + '</span></button></li>').join('') + '</ul><p class="fine">These are orders you opened in WhatsApp from this browser. Check your WhatsApp chat for replies and status.</p>'
+    : '<p>No orders opened yet. When you press Order now, a copy appears here.</p>';
+  $('[data-my-enquiries]').onclick = e => {
+    const b = e.target.closest('[data-again]');
+    if (!b) return;
+    past[b.dataset.again].items.forEach(({ id, size, quantity }) => addToBag({ id, size, quantity }));
+    renderBag().then(() => $('#cart').showModal());
+  };
+
+  const wish = saved().map(find).filter(Boolean);
+  $('[data-my-saved]').innerHTML = wish.length ? '<div class="grid four">' + wish.map(p => cardHTML(p, '(min-width:900px) 25vw, 50vw')).join('') + '</div>' : '<p>Nothing saved yet. Press the heart on a jersey to keep it here.</p><a class="link" href="' + root + 'jerseys/">Shop jerseys</a>';
+  $('[data-forget-all]').hidden = !(wish.length || bag.lines.length || past.length || from);
+  syncSaved();
+}
+$('[data-forget-all]').addEventListener('click', () => { forgetAll(); $('#mine-title').focus(); });
+document.addEventListener('saved', draw);
+draw();

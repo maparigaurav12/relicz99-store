@@ -1,17 +1,16 @@
-import { esc, money, waLink, requestMessage, requestLabel, orderMessage, orderForm, searchItems, initials } from './shared.js';
-
-const root = document.documentElement.dataset.root;
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+import { esc, money, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
+import { $, $$, root, catalog, openDialog, setError, contactError, cardHTML } from './ui.js';
+import { capture } from './attribution.js';
+import { addToBag, addLinkCode, codes, dealFor, loadCoupons, noteEnquiry, renderBag, syncBag } from './cart.js';
+import { noteViewed, renderSaved, syncSaved, viewed } from './wishlist.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
-/* Catalogue: loaded the first time search or quick order needs it */
-let catalogPromise;
-export function catalog() {
-  catalogPromise ||= fetch(root + 'assets/catalog.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { catalogPromise = undefined; throw e; });
-  return catalogPromise;
-}
+/* What this browser remembers: bag, saved jerseys, and the link that brought someone here */
+const linkCode = capture();
+if (linkCode) addLinkCode(linkCode);
+syncBag();
+syncSaved();
 
 /* Broken photos fall back to the jersey's initials */
 function photoFailed(img) {
@@ -27,11 +26,14 @@ document.addEventListener('error', e => { if (e.target.matches?.('img[data-initi
 $$('img[data-initials]').forEach(img => { if (img.complete && img.currentSrc && !img.naturalWidth) photoFailed(img); });
 
 /* Dialogs */
-const openDialog = d => { if (d && !d.open) d.showModal(); };
 document.addEventListener('click', e => {
   const opener = e.target.closest('[data-open]');
   if (opener) {
     e.preventDefault();
+    const from = opener.closest('dialog');
+    if (from && from.id !== opener.dataset.open) from.close();
+    if (opener.dataset.open === 'cart') renderBag();
+    if (opener.dataset.open === 'wishlist') renderSaved();
     openDialog(document.getElementById(opener.dataset.open));
     if (opener.dataset.open === 'search') startSearch();
   }
@@ -123,13 +125,6 @@ document.addEventListener('keydown', e => {
 });
 
 /* Order form */
-const setError = (form, key, text) => {
-  const el = $('[data-error="' + key + '"]', form);
-  if (el) el.textContent = text;
-  const field = form.elements[key];
-  if (field instanceof Element) text ? field.setAttribute('aria-invalid', 'true') : field.removeAttribute('aria-invalid');
-  if (key === 'size') $('.sizes', form)?.classList.toggle('bad', Boolean(text));
-};
 function readOrder(form, product, store) {
   const size = form.elements.size.value || '', raw = form.elements.quantity.value.trim(), quantity = Number(raw), pincode = form.elements.pincode.value.trim();
   const errors = {};
@@ -143,8 +138,9 @@ export function bindOrder(form, product, store) {
   const plainLink = button.href;
   const update = () => {
     const { errors, order } = readOrder(form, product, store);
+    order.deal = errors.quantity ? undefined : dealFor([{ id: product.id, category: product.category, price: product.price, quantity: order.quantity }]);
     button.href = Object.keys(errors).length ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
-    $('[data-total]', form).textContent = !errors.quantity && order.quantity > 1 ? order.quantity + ' jerseys, ' + money(product.price * order.quantity) : '';
+    $('[data-total]', form).textContent = errors.quantity ? '' : order.deal.discount ? order.deal.codes.join(', ') + ': ' + money(order.deal.discount) + ' off. Estimated total ' + money(order.deal.total) : order.quantity > 1 ? order.quantity + ' jerseys, ' + money(product.price * order.quantity) : '';
     $$('[data-step]', form).forEach(b => { b.disabled = b.dataset.step < 0 ? qty.value <= 1 : qty.value >= store.maxQuantity; });
     form.dispatchEvent(new CustomEvent('orderchange', { detail: order }));
     return { errors, order };
@@ -157,33 +153,71 @@ export function bindOrder(form, product, store) {
     if (step) { qty.value = Math.min(store.maxQuantity, Math.max(1, (parseInt(qty.value, 10) || 0) + Number(step.dataset.step))); qty.dispatchEvent(new Event('input', { bubbles: true })); }
     const copy = e.target.closest('[data-copy]');
     if (copy) {
-      try { await navigator.clipboard.writeText(orderMessage(readOrder(form, product, store).order)); copy.textContent = 'copied'; } catch { copy.textContent = 'couldn’t copy'; }
+      try { await navigator.clipboard.writeText(orderMessage(update().order)); copy.textContent = 'copied'; } catch { copy.textContent = 'couldn’t copy'; }
       setTimeout(() => { copy.textContent = 'copy the message'; }, 2500);
     }
   });
-  button.addEventListener('click', e => {
+  const check = keys => { // shows what's missing and moves to it. True when nothing is.
     const { errors } = update();
-    ['size', 'quantity', 'pincode'].forEach(k => setError(form, k, errors[k] || ''));
-    const first = Object.keys(errors)[0];
+    keys.forEach(k => setError(form, k, errors[k] || ''));
+    const first = keys.find(k => errors[k]);
     if (first) {
-      e.preventDefault();
       if (first === 'pincode') $('.extra', form).open = true;
       const target = first === 'size' ? $('input[name=size]:not(:disabled)', form) : form.elements[first];
       target?.focus({ preventScroll: true });
       (first === 'size' ? $('.sizes', form) : target)?.scrollIntoView({ block: 'center' });
-      return;
     }
+    return !first;
+  };
+  $('[data-add]', form).addEventListener('click', () => {
+    if (!check(['size', 'quantity'])) return;
+    const { order } = update(), problem = addToBag({ id: product.id, size: order.size, quantity: order.quantity }, store.maxQuantity);
+    $('[data-added]', form).innerHTML = '<p>' + esc(problem || 'Added to your bag: size ' + order.size + (order.quantity > 1 ? ', ' + order.quantity + ' jerseys' : '') + '.') + '</p><button type="button" class="link" data-open="cart">View bag</button>';
+  });
+  button.addEventListener('click', e => {
+    if (!check(['size', 'quantity', 'pincode'])) return e.preventDefault();
+    const { order } = update();
+    noteEnquiry([{ id: product.id, size: order.size, quantity: order.quantity }], order.deal.total);
     $('[data-sent-link]', form).href = button.href;
     sent.hidden = false;
+  });
+  document.addEventListener('saved', () => { if (form.isConnected) update(); }); // a code added or removed elsewhere
+  if (codes().length) loadCoupons().then(update, () => {});
+  update();
+}
+
+/* Back in stock: a WhatsApp request with the size filled in */
+function bindNotify(form, product, store) {
+  if (!form) return;
+  const send = $('[data-notify-send]', form), size = () => $('input[name=size]:checked', form)?.value || '';
+  const update = () => { send.href = waLink(store.whatsappNumber, restockMessage(product, size(), form.elements.contact.value.trim())); };
+  form.addEventListener('input', e => { setError(form, e.target.name, ''); update(); });
+  form.addEventListener('submit', e => { e.preventDefault(); send.click(); });
+  send.addEventListener('click', e => {
+    const noSize = size() ? '' : 'Select a size to continue.', bad = contactError(form.elements.contact.value.trim());
+    setError(form, 'size', noSize);
+    setError(form, 'contact', bad);
+    if (noSize || bad) { e.preventDefault(); (noSize ? $('input[name=size]', form) : form.elements.contact).focus(); }
   });
   update();
 }
 
 /* Product page */
-const pageForm = $('.buy [data-order]');
+const pageForm = $('.buy [data-order]'), page = $('#product') && JSON.parse($('#product').textContent);
+if (page) {
+  bindNotify($('.buy [data-notify]'), page.product, page.store);
+  const others = viewed().filter(id => id !== page.product.id);
+  noteViewed(page.product.id);
+  if (others.length) catalog().then(({ products }) => {
+    const items = others.map(id => products.find(p => p.id === id)).filter(Boolean).slice(0, 4), box = $('[data-recent]');
+    if (!items.length) return;
+    $('.grid', box).innerHTML = items.map(p => cardHTML(p, '(min-width:900px) 25vw, 44vw')).join('');
+    box.hidden = false;
+    syncSaved();
+  }).catch(() => {});
+}
 if (pageForm) {
-  const { product, store } = JSON.parse($('#product').textContent);
-  bindOrder(pageForm, product, store);
+  bindOrder(pageForm, page.product, page.store);
 
   const bar = $('[data-sticky]'), order = $('[data-order-now]', pageForm);
   new IntersectionObserver(([e]) => { const show = !e.isIntersecting; bar.classList.toggle('on', show); bar.inert = !show; }).observe(order);
@@ -230,7 +264,10 @@ document.addEventListener('click', async e => {
     if (!p || p.soldOut) throw new Error('open the page instead');
     const w = p.photo && (p.photo.widths.find(x => x >= 800) || p.photo.widths.at(-1));
     $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '"' + (p.photo.bleed ? ' class="bleed"' : '') + '>' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '') + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
-    bindOrder($('#quick form'), p, store);
+    b.closest('dialog')?.close();
+    bindOrder($('#quick [data-order]'), p, store);
+    bindNotify($('#quick [data-notify]'), p, store);
+    syncSaved();
     openDialog($('#quick'));
   } catch { location.href = b.dataset.href; }
   b.removeAttribute('aria-busy');

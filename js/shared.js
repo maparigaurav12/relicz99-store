@@ -6,7 +6,36 @@ export const initials = name => name.split(/\s+/).slice(0, 2).map(w => w[0]).joi
 /* WhatsApp ------------------------------------------------------------- */
 export const waLink = (number, text) => 'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : '');
 
-export function orderMessage({ product, size, quantity = 1, name = '', pincode = '' }) {
+// Codes and links behind an order. Empty for most orders.
+const dealLines = deal => deal ? [
+  ...(deal.codes.length ? ['Coupon: ' + deal.codes.join(', ')] : []),
+  ...(deal.discount ? ['Discount: −' + money(deal.discount), 'Estimated total: ' + money(deal.total)] : []),
+  ...(deal.referral ? ['Referral Code: ' + deal.referral] : []),
+  ...(deal.creator ? ['Creator Code: ' + deal.creator] : [])
+] : [];
+export function bagMessage({ lines, deal, contact = '', reminder = false }) {
+  return [
+    reminder ? 'Hi! Could you remind me about this bag tomorrow?' : "Hi! I'd like to order these jerseys:",
+    '',
+    ...lines.flatMap(({ product: p, size, quantity }, i) => [
+      i + 1 + '. ' + p.name,
+      ...(p.season ? ['Season: ' + p.season] : []),
+      ...(p.version ? ['Version: ' + p.version] : []),
+      'Size: ' + size,
+      'Quantity: ' + quantity,
+      'Price: ' + money(p.price * quantity) + (quantity > 1 ? ' (' + money(p.price) + ' × ' + quantity + ')' : ''),
+      'Link: ' + p.url,
+      ''
+    ]),
+    'Subtotal: ' + money(deal.subtotal),
+    ...dealLines(deal),
+    ...(deal.discount ? [] : ['Estimated total: ' + money(deal.total)]),
+    ...(contact ? ['Contact me on: ' + contact] : []),
+    ...(reminder ? [] : ['', 'Please confirm availability and ordering details.'])
+  ].join('\n');
+}
+
+export function orderMessage({ product, size, quantity = 1, name = '', pincode = '', deal }) {
   const total = quantity > 1
     ? money(product.price * quantity) + ' (' + money(product.price) + ' × ' + quantity + ')'
     : money(product.price);
@@ -19,6 +48,7 @@ export function orderMessage({ product, size, quantity = 1, name = '', pincode =
     'Size: ' + size,
     'Quantity: ' + quantity,
     'Price: ' + total,
+    ...dealLines(deal),
     'Product Link: ' + product.url,
     ...(name ? ['Name: ' + name] : []),
     ...(pincode ? ['Delivery PIN code: ' + pincode] : []),
@@ -26,7 +56,7 @@ export function orderMessage({ product, size, quantity = 1, name = '', pincode =
     'Please confirm availability and ordering details.'
   ].join('\n');
 }
-export const restockMessage = p => 'Hi! Is this jersey coming back in stock?\n\nProduct: ' + p.name + '\nProduct Link: ' + p.url;
+export const restockMessage = (p, size = '', contact = '') => 'Hi! Please tell me when this jersey is back in stock:\n\nProduct: ' + p.name + (size ? '\nSize: ' + size : '') + (contact ? '\nContact me on: ' + contact : '') + '\nProduct Link: ' + p.url;
 export const requestMessage = (wanted = '', sport) => [ // a jersey the site doesn't list; `sport` is only passed by the listing pages, which also ask for season and size
   "Hi! I'm looking for a jersey I can't find on your website:",
   '',
@@ -37,16 +67,28 @@ export const requestMessage = (wanted = '', sport) => [ // a jersey the site doe
 export const requestLabel = wanted => wanted ? 'Request “' + (wanted.length > 32 ? wanted.slice(0, 31).trim() + '…' : wanted) + '” on WhatsApp' : 'Request a jersey on WhatsApp';
 export const questionMessage = p => 'Hi! I have a question about this jersey:\n\nProduct: ' + p.name + '\nProduct Link: ' + p.url;
 
+/* Saved jerseys: the heart on cards and jersey pages */
+export const heart = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.2 4.4 12.7a4.8 4.8 0 0 1 6.8-6.8l.8.8.8-.8a4.8 4.8 0 0 1 6.8 6.8Z"/></svg>';
+export const saveButton = p => '<button type="button" class="save" data-save="' + p.id + '" aria-pressed="false" aria-label="Save ' + esc(p.name) + '">' + heart + '</button>';
+
+/* Asking to hear when a jersey or size is back. Opens WhatsApp, so nothing is stored by the site. */
+function notifyForm(p, store, prefix, sizes) {
+  const id = n => prefix + '-notify-' + n;
+  return '<form class="notify" data-notify novalidate><fieldset class="sizes" aria-describedby="' + id('size') + '"><legend>Which size do you need?</legend><div class="size-row">' +
+    sizes.map(s => '<label class="size"><input type="radio" name="size" value="' + esc(s) + '"' + (sizes.length === 1 ? ' checked' : '') + '><span>' + esc(s) + '</span></label>').join('') + '</div></fieldset><p class="error" id="' + id('size') + '" data-error="size" role="alert"></p>' +
+    '<label for="' + id('contact') + '">Another number or email <span>(optional)</span></label><input id="' + id('contact') + '" name="contact" maxlength="80" autocomplete="off" aria-describedby="' + id('contact-error') + '"><p class="error" id="' + id('contact-error') + '" data-error="contact" role="alert"></p>' +
+    '<a class="btn btn-full" data-notify-send target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, restockMessage(p))) + '">Notify me when available</a><p class="fine">Opens WhatsApp with your request typed out. We’ll reply there about a restock.</p></form>';
+}
+
 /* Order form ------------------------------------------------------------ */
 export function orderForm(p, store, prefix) {
   if (p.soldOut) {
-    return '<div class="order"><p class="sold-note">Sold out right now.</p><a class="btn btn-full" target="_blank" rel="noopener" href="' +
-      esc(waLink(store.whatsappNumber, restockMessage(p))) + '">Ask about a restock</a></div>';
+    return '<div class="order"><p class="sold-note">Sold out right now.</p>' + notifyForm(p, store, prefix, store.sizes) + '</div>';
   }
   const sizes = store.sizes.map(s => {
-    const out = (p.soldOutSizes || []).includes(s);
+    const out = (p.soldOutSizes || []).includes(s), low = !out && (p.lowSizes || []).includes(s);
     return '<label class="size' + (out ? ' is-out' : '') + '"><input type="radio" name="size" value="' + esc(s) + '"' + (out ? ' disabled' : '') +
-      '><span>' + esc(s) + (out ? '<span class="sr"> sold out</span>' : '') + '</span></label>';
+      '><span>' + esc(s) + (out ? '<span class="sr"> sold out</span>' : low ? '<small>Low stock</small>' : '') + '</span></label>';
   }).join('');
   const id = n => prefix + '-' + n;
   return '<form class="order" data-order="' + p.id + '" novalidate>' +
@@ -59,6 +101,7 @@ export function orderForm(p, store, prefix) {
     '<input id="' + id('qty') + '" name="quantity" type="number" inputmode="numeric" min="1" max="' + store.maxQuantity + '" value="1" aria-describedby="' + id('qty-error') + '">' +
     '<button type="button" data-step="1" aria-label="Add one">+</button></div>' +
     '<a class="btn" data-order-now target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Order now on WhatsApp</a></div>' +
+    '<div class="bag-row"><button type="button" class="btn btn-line" data-add>Add to bag</button>' + saveButton(p) + '</div><div class="added" data-added role="status"></div>' +
     '<p class="error" id="' + id('qty-error') + '" data-error="quantity" role="alert"></p><output class="total" data-total></output>' +
     '<p class="fine">Opens WhatsApp with your order filled in. We confirm availability and delivery there.</p>' +
     '<details class="extra"><summary>Add your name and PIN code <span>(optional)</span></summary><div class="extra-fields">' +
@@ -67,7 +110,7 @@ export function orderForm(p, store, prefix) {
     '<p class="error" id="' + id('pin-error') + '" data-error="pincode" role="alert"></p></div></div></details>' +
     '<div class="sent" data-sent hidden tabindex="-1"><p><strong>Send the message in WhatsApp to place your enquiry.</strong> Your order is confirmed only when we reply.</p>' +
     '<p>WhatsApp didn’t open? <a data-sent-link target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Try again</a> or <button type="button" class="link" data-copy>copy the message</button> and send it to ' + esc(store.whatsappDisplay) + '.</p></div>' +
-    '</form>';
+    '</form>' + (p.soldOutSizes?.length ? '<details class="extra notify-box"><summary>Your size sold out?</summary>' + notifyForm(p, store, prefix, store.sizes.filter(s => p.soldOutSizes.includes(s))) + '</details>' : '');
 }
 
 /* Search ---------------------------------------------------------------- */

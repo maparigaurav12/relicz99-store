@@ -3,7 +3,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { esc, money, initials, waLink, orderForm, questionMessage, requestMessage, requestLabel, normalise } from '../js/shared.js';
+import { esc, money, initials, waLink, orderForm, questionMessage, requestMessage, requestLabel, normalise, heart, saveButton } from '../js/shared.js';
+import { moment } from '../js/coupons.js';
 
 const DATA = process.env.DATA_DIR || 'data', OUT = process.env.OUT_DIR || '.';
 const readJSON = (f, dir = DATA) => JSON.parse(fs.readFileSync(path.join(dir, f)));
@@ -12,8 +13,23 @@ const manifest = readJSON('images.json', 'data');
 const site = store.siteUrl.replace(/\/?$/, '/');
 const version = f => f + '?v=' + crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex').slice(0, 8);
 
+// The browser caches scripts by address, so each one carries its content hash. The import map does the same for scripts that load each other.
+const SCRIPTS = ['shared', 'ui', 'coupons', 'attribution', 'wishlist', 'cart'];
+
+/* Stock: only ever what products.json says. A jersey with no stock details gets no stock label. */
+const STOCK = ['in_stock', 'low_stock', 'out_of_stock'];
+function stock(p) {
+  const bySize = p.stockBySize || {};
+  for (const [s, v] of Object.entries(bySize)) if (!store.sizes.includes(s) || !STOCK.includes(v)) throw new Error(p.name + ': stockBySize "' + s + '": "' + v + '" needs a listed size and one of ' + STOCK.join(', '));
+  if (p.stockStatus && !STOCK.includes(p.stockStatus)) throw new Error(p.name + ': stockStatus must be one of ' + STOCK.join(', '));
+  const at = v => store.sizes.filter(s => bySize[s] === v), out = store.sizes.filter(s => bySize[s] === 'out_of_stock' || (p.soldOutSizes || []).includes(s));
+  const soldOut = Boolean(p.soldOut) || p.stockStatus === 'out_of_stock' || out.length === store.sizes.length;
+  return { soldOut, soldOutSizes: out.length && !soldOut ? out : undefined, lowSizes: soldOut || !at('low_stock').length ? undefined : at('low_stock'), stockStatus: soldOut ? 'out_of_stock' : p.stockStatus };
+}
+
 const products = readJSON('products.json').map(p => ({
   ...p,
+  ...stock(p),
   price: p.price ?? store.defaultPrice,
   version: p.version ?? store.version,
   path: 'jerseys/' + p.slug + '/',
@@ -26,6 +42,17 @@ for (const p of products) {
   if (slugs.has(p.slug)) throw new Error('Two products share the slug ' + p.slug);
   if (!store.categories.some(c => c.name === p.category)) throw new Error(p.name + ': category "' + p.category + '" is not in store.json');
   slugs.add(p.slug);
+}
+const coupons = readJSON('coupons.json');
+for (const c of coupons) {
+  const bad = !/^[A-Z0-9][A-Z0-9_-]{1,23}$/.test(c.code || '') ? 'code must be 2 to 24 capital letters, numbers, - or _'
+    : coupons.filter(x => x.code === c.code).length > 1 ? 'code is listed twice'
+    : !['percent', 'fixed'].includes(c.type) ? 'type must be "percent" or "fixed"'
+    : !(c.value > 0 || (c.value === 0 && c.creatorCode)) || (c.type === 'percent' && c.value > 100) ? 'value is out of range'
+    : [c.startsAt, c.expiresAt].some(d => d && Number.isNaN(moment(d))) ? 'dates must look like 2027-01-31'
+    : c.categories?.some(n => !store.categories.some(x => x.name === n)) ? 'categories must match store.json'
+    : c.productIds?.some(id => !products.some(p => p.id === id)) ? 'productIds must match products.json' : '';
+  if (bad) throw new Error('Coupon ' + (c.code || '(no code)') + ': ' + bad);
 }
 const byId = id => products.find(p => p.id === id);
 const categories = store.categories.map(c => ({ ...c, items: products.filter(p => p.category === c.name) })).filter(c => c.items.length);
@@ -56,7 +83,7 @@ function card(root, p, { sizes = '(min-width:1000px) 26vw, (min-width:700px) 33v
   return '<article class="card' + (p.soldOut ? ' is-out' : '') + '" data-id="' + p.id + '" data-team="' + esc(p.team) + '" data-kit="' + esc(p.kit || '') + '" data-season="' + esc(p.season || '') + '" data-colour="' + esc(p.colour || '') + '" data-price="' + p.price +
     '" data-size="' + esc(p.soldOut ? '' : store.sizes.filter(s => !(p.soldOutSizes || []).includes(s)).join('|')) + '" data-name="' + esc(p.name) + '" data-terms="' + esc(terms(p)) + '">' +
     '<div class="card-photo">' + img(root, p, { sizes, eager }) + (second ? img(root, p, { sizes, photo: second, alt: '', extra: 'alt' }) : '') +
-    (p.soldOut ? '<span class="flag">Sold out</span>' : onSale(p) ? '<span class="flag">Sale</span>' : '') + '</div>' +
+    (p.soldOut ? '<span class="flag">Sold out</span>' : onSale(p) ? '<span class="flag">Sale</span>' : p.stockStatus === 'low_stock' ? '<span class="flag">Low stock</span>' : '') + saveButton(p) + '</div>' +
     '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<' + heading + '><a href="' + root + p.path + '">' + esc(p.name) + '</a></' + heading + '>' +
     (p.colour ? '<p class="card-meta">' + esc(p.colour) + '</p>' : '') + '</div>' +
     '<div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p><button type="button" class="card-order" data-quick="' + p.id + '" data-href="' + root + p.path + '"><span>' + (p.soldOut ? 'View jersey' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></span>' + icon.arrow + '</button></div></article>';
@@ -68,6 +95,8 @@ const icon = {
   sort: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M4.5 15.5 8 19l3.5-3.5M16 19V5M12.5 8.5 16 5l3.5 3.5"/></svg>',
   search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
   chat: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a8.5 8.5 0 0 1-12.6 7.4L3 20.5l1.3-4.7a8.5 8.5 0 1 1 16.2-4Z"/><path class="fill" d="M8.7 8.2c.2-.5.4-.5.7-.5h.5c.2 0 .3.100.4.4l.7 1.6c.1.200.1.4-.1.6l-.5.6c-.2.2-.2.4 0 .600.5.9 1.2 1.6 2.1 2.100.2.100.4.100.6-.1l.7-.8c.2-.2.4-.2.6-.1l1.5.7c.3.100.4.200.4.4 0 .3-.2 1.1-.7 1.5-.5.5-1.200.7-2 .5-1.1-.2-2.4-.9-3.6-2.1-1.3-1.2-2.1-2.6-2.3-3.7-.2-.8 0-1.5.5-2Z"/></svg>',
+  heart,
+  bag: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 8h15l1 12.5h-17Z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg>',
   menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18M3 16h18"/></svg>',
   chevron: '<svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9.5 6 6 6-6"/></svg>',
   check: '<svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="m4.500 12.500 5 5 10-11"/></svg>',
@@ -76,7 +105,7 @@ const icon = {
 const closeBtn = label => '<button type="button" class="icon" data-close aria-label="' + label + '">' + icon.close + '</button>';
 const generalChat = waLink(store.whatsappNumber, 'Hi! I have a question about your jerseys.');
 
-function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length - 1), title, description, main, jsonld = [], image = 'assets/share.jpg', type = 'website', listing = false, noindex = false, active = '', section = '', preload = '' }) {
+function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length - 1), title, description, main, jsonld = [], image = 'assets/share.jpg', type = 'website', listing = false, script = '', noindex = false, active = '', section = '', preload = '' }) {
   const canonical = site + pagePath;
   const nav = cls => [...categories.map(c => [c.slug + '/', c.label]), ['jerseys/', 'All jerseys']].map(([href, label]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : section === href ? ' aria-current="true"' : '') + (cls ? ' class="' + cls + '"' : '') + '>' + label + '</a>').join('');
   return '<!DOCTYPE html>\n<html lang="en-IN" data-root="' + root + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' +
@@ -85,30 +114,47 @@ function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length 
     '<meta property="og:site_name" content="' + esc(store.brandName) + '">\n<meta property="og:type" content="' + type + '">\n<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(description) + '">\n<meta property="og:url" content="' + canonical + '">\n<meta property="og:image" content="' + site + image + '">\n<meta property="og:locale" content="en_IN">\n<meta name="twitter:card" content="summary_large_image">\n' +
     '<meta name="theme-color" content="#100f0d">\n<link rel="icon" href="' + root + 'assets/icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="' + root + 'assets/icon-180.png">\n' +
     '<link rel="preload" href="' + root + 'assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>\n' + preload +
-    '<link rel="stylesheet" href="' + root + version('css/style.css') + '">\n<link rel="modulepreload" href="' + root + 'js/shared.js">\n<script type="module" src="' + root + version('js/script.js') + '"><\/script>\n' +
+    '<link rel="stylesheet" href="' + root + version('css/style.css') + '">\n<script type="importmap">' + JSON.stringify({ imports: Object.fromEntries(SCRIPTS.map(n => [(root || './') + 'js/' + n + '.js', (root || './') + version('js/' + n + '.js')])) }) + '<\/script>\n' + SCRIPTS.map(n => '<link rel="modulepreload" href="' + root + version('js/' + n + '.js') + '">\n').join('') + '<script type="module" src="' + root + version('js/script.js') + '"><\/script>\n' +
+    (script ? '<script type="module" src="' + root + version('js/' + script + '.js') + '"><\/script>\n' : '') +
     (listing ? '<script type="module" src="' + root + version('js/listing.js') + '"><\/script>\n' : '') +
     jsonld.map(d => '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', ...d }).replace(/</g, '\\u003c') + '<\/script>\n').join('') +
     '</head>\n<body>\n<a class="skip" href="#main">Skip to content</a>\n' +
     '<header class="top"><a class="brand" href="' + (root || './') + '" aria-label="' + esc(store.brandName) + ' home">RELICZ<span>99</span></a>' +
     '<nav class="top-nav" aria-label="Main">' + nav() + '</nav>' +
     '<div class="top-actions"><a class="search-open" href="' + root + 'jerseys/" data-open="search" role="button" aria-label="Search">' + icon.search + '<span>Search</span></a>' +
-    '<a class="icon" href="' + esc(generalChat) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + icon.chat + '</a>' +
+    '<a class="icon top-chat" href="' + esc(generalChat) + '" target="_blank" rel="noopener" aria-label="Chat on WhatsApp">' + icon.chat + '</a>' +
+    '<button type="button" class="icon top-saved" data-open="wishlist" aria-label="Saved jerseys">' + icon.heart + '<span class="badge" data-badge="wishlist" aria-hidden="true"></span></button>' +
+    '<button type="button" class="icon top-bag" data-open="cart" aria-label="Bag">' + icon.bag + '<span class="badge" data-badge="cart" aria-hidden="true"></span></button>' +
     '<button type="button" class="icon menu-open" data-open="menu" aria-label="Menu">' + icon.menu + '</button></div></header>\n' +
     '<main id="main">\n' + main + '\n</main>\n' +
     '<footer class="foot"><div class="foot-grid"><div class="foot-brand"><a class="brand" href="' + (root || './') + '">RELICZ<span>99</span></a><p>Player Version football, cricket and Formula 1 jerseys, ordered directly on WhatsApp.</p></div>' +
     '<nav aria-label="Shop"><h2>Shop</h2>' + nav() + '</nav>' +
-    '<nav aria-label="Help"><h2>Help</h2><a href="' + root + 'help/#ordering">How to order</a><a href="' + root + 'help/#versions-explained">Player vs Fan Version</a><a href="' + root + 'help/#sizing">Sizes</a><a href="' + root + 'help/#delivery">Delivery and returns</a><a href="' + root + 'help/#privacy">Privacy</a><a href="' + root + 'help/#about">About</a></nav>' +
+    '<nav aria-label="Help"><h2>Help</h2><a href="' + root + 'help/#ordering">How to order</a><a href="' + root + 'help/#versions-explained">Player vs Fan Version</a><a href="' + root + 'help/#sizing">Sizes</a><a href="' + root + 'help/#delivery">Delivery and returns</a><a href="' + root + 'help/#privacy">Privacy</a><a href="' + root + 'help/#about">About</a><a href="' + root + 'account/"' + (active === 'account/' ? ' aria-current="page"' : '') + '>Account and rewards</a></nav>' +
     '<div><h2>Talk to us</h2><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></div></div>' +
     (pagePath ? '' : '<p class="foot-mark" aria-hidden="true">RELICZ<span>99</span></p>') + '<p class="foot-end">© ' + new Date().getFullYear() + ' ' + esc(store.brandName) + '</p></footer>\n' +
     '<dialog id="menu" class="sheet menu" aria-label="Menu"><div class="sheet-head"><span class="brand">RELICZ<span>99</span></span>' + closeBtn('Close menu') + '</div><div class="menu-body"><nav aria-label="Mobile">' + [...categories.map(c => [c.slug + '/', c.label, c.items.length]), ['jerseys/', 'All jerseys', products.length]].map(([href, label, n]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : section === href ? ' aria-current="true"' : '') + '>' + label + '<span>' + n + '<span class="sr"> jerseys</span></span></a>').join('') + '</nav>' +
     '<h2>Teams</h2><div class="chips strip">' + teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div>' +
-    '<ul class="menu-help"><li><a href="' + root + 'help/#ordering">How to order</a></li><li><button type="button" data-versions>Player vs Fan Version</button></li><li><button type="button" data-size-guide>Size guide</button></li><li><a href="' + root + 'help/#delivery">Delivery and returns</a></li><li><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></li></ul></div>' +
+    '<ul class="menu-help"><li><button type="button" data-open="wishlist">Saved jerseys<span class="badge" data-badge="wishlist"></span></button></li><li><button type="button" data-open="cart">Bag<span class="badge" data-badge="cart"></span></button></li><li><a href="' + root + 'account/">Account and rewards</a></li><li><a href="' + root + 'help/#ordering">How to order</a></li><li><button type="button" data-versions>Player vs Fan Version</button></li><li><button type="button" data-size-guide>Size guide</button></li><li><a href="' + root + 'help/#delivery">Delivery and returns</a></li><li><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></li></ul></div>' +
     '<div class="menu-foot"><a class="btn btn-full" href="' + esc(generalChat) + '" target="_blank" rel="noopener">' + icon.chat + 'Chat on WhatsApp</a></div></dialog>\n' +
     '<dialog id="search" class="sheet search" aria-label="Search jerseys"><form action="' + root + 'jerseys/" role="search"><label class="sr" for="q">Search by team, country or colour</label>' + icon.search + '<input id="q" name="q" type="search" placeholder="Team, country or colour" autocomplete="off" enterkeyhint="search">' + closeBtn('Close search') + '</form><div class="search-body"><p class="search-status" role="status" data-search-status></p><ul class="results" data-search-results></ul><div data-search-teams><h2>Teams</h2><div class="chips">' +
     teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div></div></div><p class="search-ask">Can’t see your team or kit? <a class="link" data-search-ask target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, requestMessage())) + '">' + requestLabel() + '</a></p></dialog>\n' +
-    sizeGuide() + versionsDialog() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
+    bagDrawer(root) + savedDrawer(root) + sizeGuide() + versionsDialog() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
 }
 const teamHref = (root, t) => root + (t.items.length === 1 ? t.items[0].path : 'jerseys/?team=' + encodeURIComponent(t.name));
+
+/* Bag and saved jerseys: js/cart.js and js/wishlist.js fill these in */
+const drawerHead = (id, title, count = '') => '<div class="drawer-head"><h2 id="' + id + '-title">' + title + count + '</h2>' + closeBtn('Close ' + title.toLowerCase()) + '</div>';
+const bagDrawer = root => '<dialog id="cart" class="sheet drawer" aria-labelledby="cart-title">' + drawerHead('cart', 'Your bag', ' <span class="picked" data-bag-count></span>') +
+  '<div class="drawer-body"><p class="sr" role="status" data-bag-status></p><p class="drawer-error" role="alert" data-bag-error></p><ul class="lines" data-bag-lines></ul>' +
+  '<div class="drawer-empty" data-bag-empty><p class="drawer-title">Nothing here yet</p><p>Add jerseys from any page and send them in one WhatsApp message.</p><div class="ctas"><a class="btn" href="' + root + 'jerseys/">Shop jerseys</a><button type="button" class="btn btn-line" data-open="wishlist">Saved jerseys</button></div></div>' +
+  '<div class="bag-extras" data-bag-extras hidden><div class="froms" data-from></div>' +
+  '<details class="extra" data-promo-box><summary>Promo or creator code</summary><ul class="codes" data-codes></ul><form class="promo" data-promo novalidate><label class="sr" for="promo-code">Promo or creator code</label><input id="promo-code" name="code" placeholder="Enter code" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="done" aria-describedby="promo-error"><button class="btn">Apply</button><p class="error" id="promo-error" data-error="code" role="alert"></p></form></details>' +
+  '<details class="extra"><summary>Save it for later or get a reminder</summary><form class="later" data-later novalidate><p>Your bag stays in this browser until you empty it. If you’d like a nudge, ask us on WhatsApp. We only message you if you send this.</p><label for="later-contact">Remind me on another number or email <span>(optional)</span></label><input id="later-contact" name="contact" maxlength="80" autocomplete="off" aria-describedby="later-error"><p class="error" id="later-error" data-error="contact" role="alert"></p><a class="btn btn-line btn-full" data-later-send target="_blank" rel="noopener" href="' + esc(generalChat) + '">Ask for a reminder on WhatsApp</a></form></details></div></div>' +
+  '<div class="drawer-foot" data-bag-foot hidden><dl class="sums"><div><dt>Subtotal</dt><dd data-sum="subtotal"></dd></div><div class="savings" data-sum-row="savings"><dt>You save</dt><dd data-sum="savings"></dd></div><div class="sum-total"><dt>Estimated total</dt><dd data-sum="total"></dd></div></dl>' +
+  '<a class="btn btn-gold btn-full" data-bag-order target="_blank" rel="noopener" href="' + esc(generalChat) + '">Order bag on WhatsApp</a><p class="fine" data-bag-fine>Nothing is charged here. We confirm availability, delivery and any code on WhatsApp.</p>' +
+  '<div class="bag-sent" data-bag-sent role="status" hidden><p><strong>Send the message in WhatsApp to place your enquiry.</strong> Your order is confirmed only when we reply.</p><button type="button" class="link" data-bag-clear>Sent it? Empty the bag</button></div></div></dialog>\n';
+const savedDrawer = root => '<dialog id="wishlist" class="sheet drawer" aria-labelledby="wishlist-title">' + drawerHead('wishlist', 'Saved jerseys') +
+  '<div class="drawer-body"><p class="drawer-error" role="status" data-saved-status></p><ul class="lines" data-saved-lines></ul><div class="drawer-empty" data-saved-empty><p class="drawer-title">Nothing saved yet</p><p>Press the heart on a jersey to keep it here. It stays in this browser.</p><div class="ctas"><a class="btn" href="' + root + 'jerseys/">Shop jerseys</a></div></div></div></dialog>\n';
 
 function sizeGuide() {
   const chart = store.sizeChart;
@@ -243,21 +289,33 @@ for (const p of products) {
   const policy = (key, fallback) => esc(store.policies?.[key] || fallback);
   const main = '<div class="pdp"><div class="stage"><div class="pdp-top"><a class="back" data-back hidden href="' + root + cat.slug + '/">Back to results</a>' + crumbs(root, trail) + '</div><div class="gallery' + (photos.length > 1 ? ' many strip' : '') + '"' + (photos.length > 1 ? ' data-gallery tabindex="0" role="region" aria-label="Photos"' : '') + '>' + photos.map((photo, i) => photo ? '<button type="button" class="shot" data-zoom="' + root + photo.base + '-' + photo.widths.at(-1) + '.webp" aria-label="Zoom photo ' + (i + 1) + ' of ' + photos.length + '">' + img(root, p, { sizes: '(min-width:900px) 56vw, 100vw', eager: !i, photo, alt: p.name + ' jersey' + (i ? ', photo ' + (i + 1) : p.look ? '. ' + p.look : '') }) + '</button>' : '<div class="shot">' + img(root, p, {}) + '</div>').join('') + '</div>' +
     (photos.length > 1 ? '<div class="thumbs">' + photos.map((photo, i) => '<button type="button" data-thumb="' + i + '"' + (i ? '' : ' aria-current="true"') + ' aria-label="Show photo ' + (i + 1) + '">' + img(root, p, { sizes: '64px', photo, alt: '' }) + '</button>').join('') + '</div>' : '') + '</div>' +
-    '<div class="buy"><p class="buy-team">' + esc([p.team === cat.label ? '' : p.team, p.kit && (cat.name === 'Cricket' ? p.kit : p.kit + ' kit'), p.season && 'Season ' + p.season].filter(Boolean).join(', ')) + '</p><h1>' + esc(p.name).replace(/(\S+ - \S+)$/, '<span class="nb">$1</span>') + '</h1><p class="buy-price">' + priceHTML(p) + '</p><div class="version-row">' + (p.version ? '<span class="version-tag">' + esc(p.version) + '</span>' : '') + '<button type="button" class="link" data-versions>Player vs Fan Version</button></div>' +
-    orderForm(p, store, 'o') + '<script type="application/json" id="product">' + JSON.stringify({ product: { id: p.id, name: p.name, season: p.season || '', version: p.version || '', price: p.price, url: p.url }, store: { whatsappNumber: store.whatsappNumber, maxQuantity: store.maxQuantity } }).replace(/</g, '\\u003c') + '<\/script>' +
+    '<div class="buy"><p class="buy-team">' + esc([p.team === cat.label ? '' : p.team, p.kit && (cat.name === 'Cricket' ? p.kit : p.kit + ' kit'), p.season && 'Season ' + p.season].filter(Boolean).join(', ')) + '</p><h1>' + esc(p.name).replace(/(\S+ - \S+)$/, '<span class="nb">$1</span>') + '</h1><p class="buy-price">' + priceHTML(p) + '</p>' + (p.stockStatus && !p.soldOut ? '<p class="stock">' + (p.stockStatus === 'low_stock' ? 'Low stock' : 'In stock') + '</p>' : '') + '<div class="version-row">' + (p.version ? '<span class="version-tag">' + esc(p.version) + '</span>' : '') + '<button type="button" class="link" data-versions>Player vs Fan Version</button></div>' +
+    orderForm(p, store, 'o') + '<script type="application/json" id="product">' + JSON.stringify({ product: { id: p.id, name: p.name, category: p.category, season: p.season || '', version: p.version || '', price: p.price, url: p.url }, store: { whatsappNumber: store.whatsappNumber, maxQuantity: store.maxQuantity } }).replace(/</g, '\\u003c') + '<\/script>' +
     '<dl class="terms"><div><dt>Payment</dt><dd>' + policy('payment', 'Nothing is charged on this website.') + '</dd></div><div><dt>Delivery</dt><dd>' + policy('delivery', 'Ask us for the time and charge to your PIN code.') + '</dd></div><div><dt>Returns</dt><dd>' + policy('returns', 'Check the terms with us before you confirm.') + '</dd></div></dl>' +
     (siblings.length ? '<div class="others"><p>More from ' + esc(p.team) + '</p><div>' + siblings.map(x => '<a href="' + root + x.path + '">' + img(root, x, { sizes: '72px', alt: '' }) + '<span>' + esc(x.name) + '<small>' + money(x.price) + '</small></span></a>').join('') + '</div></div>' : '') + '</div></div>' +
     '<section class="facts" aria-label="Details"><div><h2>The jersey</h2>' + (p.look ? '<p>' + esc(p.look) + '</p>' : '') + (p.description ? '<p>' + esc(p.description) + '</p>' : '') + '<dl>' + facts.map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + (p.material ? '<div><dt>Material</dt><dd>' + esc(p.material) + '</dd></div>' : '') + '</dl></div>' +
     '<div><h2>The fit</h2><p>' + (p.version === 'Player Version' ? 'Player Version jerseys generally have a slimmer, athletic fit. If you like a more relaxed fit, consider sizing up.' : 'Measure a shirt that fits you well and we’ll tell you which size to pick.') + '</p><p>Fit varies by manufacturer, season and model.</p><button type="button" class="link" data-size-guide>Find your size</button></div>' +
     '<div><h2>Your order</h2><p>WhatsApp opens with your jersey, version, size, quantity and price typed out.</p><p>Your order is confirmed only after you send the message and we reply.</p><a class="link question" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Ask a question about this jersey</a></div></section>' +
     (related.length ? '<section class="block related"><h2 class="big">' + (siblings.length ? 'More jerseys' : 'You might also like') + '</h2><div class="grid four">' + related.map(x => card(root, x, { heading: 'h3', sizes: '(min-width:900px) 25vw, 50vw' })).join('') + '</div></section>' : '') +
+    '<section class="block recent" data-recent aria-labelledby="recent-title" hidden><h2 class="big" id="recent-title">Recently viewed</h2><div class="grid four"></div></section>' +
     (p.soldOut ? '' : '<div class="sticky" data-sticky inert><div><strong>' + money(p.price) + '</strong><span data-sticky-size>Select a size</span></div><button type="button" class="btn btn-gold" data-sticky-order>Order now</button></div>') +
     '<dialog id="zoom" class="zoom" aria-label="' + esc(p.name) + ' photo">' + closeBtn('Close photo') + '<div class="zoom-scroll" tabindex="0"><img alt="' + esc(p.name) + ' jersey, enlarged"></div></dialog>';
   const offer = { '@type': 'Offer', url: p.url, price: String(p.price), priceCurrency: store.currency, itemCondition: undefined, seller: { '@id': site + '#store', '@type': 'Organization', name: store.brandName } };
-  if (p.soldOut) offer.availability = 'https://schema.org/OutOfStock'; // stock is otherwise unknown, so nothing is claimed
+  if (p.stockStatus) offer.availability = 'https://schema.org/' + { in_stock: 'InStock', low_stock: 'LimitedAvailability', out_of_stock: 'OutOfStock' }[p.stockStatus]; // stock is otherwise unknown, so nothing is claimed
   const desc = p.name + ' jersey, ' + (p.version ? p.version + ', ' : '') + money(p.price) + '. ' + (p.look ? p.look.split('. ')[0].replace(/\.$/, '') + '. ' : '') + 'Sizes ' + sizeRange + '. Order on WhatsApp.';
   add(p.path, shell({ path: p.path, type: 'product', title: p.name + ' Jersey' + (p.version ? ', ' + p.version : '') + ' | ' + store.brandName, description: desc, main, image: p.photos[0] ? p.photos[0].base + '-share.jpg' : undefined, section: cat.slug + '/',
     jsonld: [{ '@type': 'Product', name: p.name + ' jersey', sku: 'R99-' + p.id, image: p.photos.map(x => site + x.base + '-' + x.widths.at(-1) + '.webp'), description: desc, category: p.category + ' jerseys', color: p.colour || undefined, size: store.sizes, url: p.url, offers: offer }, crumbLD(trail)] }));
+}
+
+/* Account --------------------------------------------------------------- */
+{ // Sign-in and rewards don't exist yet. This page explains them, says so plainly, and shows what the browser itself has saved.
+  const rewards = [['₹75', 'A friend’s first order', 'Added after their jersey is delivered.'], ['₹50', 'A review with a photo', 'For a jersey you bought from us, once we’ve checked it.'], ['₹100', 'Your birthday', 'Once a year.'], ['Varies', 'Special campaigns', 'The amount is shown with each one.']];
+  const main = '<div class="list-top"><div class="list-title">' + crumbs('../', [['Home', ''], ['Account and rewards', 'account/']]) + '<h1 class="big">Account and rewards</h1><p>Accounts and rewards aren’t open yet. Here’s how they’ll work, and what this browser has saved for you.</p></div></div>' +
+    '<section class="wallet" aria-labelledby="wallet-title"><div class="wallet-now"><h2 id="wallet-title">Relicz99 wallet</h2><p class="wallet-sum">₹0</p><p><strong>Opening soon.</strong> Store credit in rupees, with no points or tiers. You can’t earn or spend it yet.</p></div>' +
+    '<ul class="rewards">' + rewards.map(([sum, what, how]) => '<li><strong>' + sum + '</strong><div><h3>' + what + '</h3><p>' + how + '</p></div></li>').join('') + '</ul><p class="wallet-terms">Every reward will show its expiry date and the smallest order you can use it on.</p></section>' +
+    '<section class="refer" aria-labelledby="refer-title"><h2 class="big" id="refer-title">Bring a friend</h2><div class="refer-cols"><p class="refer-sum"><strong>₹50</strong> off your friend’s first order</p><p class="refer-sum"><strong>₹75</strong> store credit for you, after delivery</p></div><div class="refer-how"><ol><li><h3>Share your link</h3><p>You’ll get a code and link of your own when accounts open.</p></li><li><h3>They order</h3><p>The code goes into their WhatsApp order.</p></li><li><h3>It’s delivered</h3><p>Your ₹75 is added once their jersey arrives.</p></li></ol><p>For new customers’ first orders only. Your own code won’t work on your own order.</p><p class="came-from" data-came-from hidden>You came here with referral code <strong></strong>. We’ll include it in your WhatsApp order.</p></div></section>' +
+    '<section class="mine" aria-labelledby="mine-title"><h2 class="big" id="mine-title" tabindex="-1">Saved on this device</h2><p class="drawer-error" role="status" data-local-error></p><div class="mine-cols"><div><h3>Your bag</h3><div data-my-bag></div></div><div><h3>Orders opened in WhatsApp</h3><div data-my-enquiries></div></div></div><h3>Saved jerseys</h3><div data-my-saved></div><p class="mine-end"><button type="button" class="link" data-forget-all hidden>Delete everything saved in this browser</button></p><noscript><p>Turn on JavaScript to see your bag and saved jerseys.</p></noscript></section>';
+  add('account/', shell({ path: 'account/', script: 'account', active: 'account/', title: 'Account and Rewards | ' + store.brandName, description: 'How ' + store.brandName + ' store credit and referrals will work, plus your bag, saved jerseys and orders opened in WhatsApp on this device.', main, jsonld: [crumbLD([['Home', ''], ['Account and rewards', 'account/']])] }));
 }
 
 /* Help and 404 ---------------------------------------------------------- */
@@ -265,6 +323,7 @@ for (const p of products) {
   const faq = [
     ['ordering', 'Ordering', [
       ['How do I order?', 'Open a jersey, pick your size and quantity, then press Order now. WhatsApp opens with your order typed out. Send the message and we reply there.'],
+      ['Can I order more than one jersey?', 'Yes. Press Add to bag on each one, then open your bag and send everything in one WhatsApp message.'],
       ['Is my order confirmed when WhatsApp opens?', 'No. Your order is confirmed only after you send the message and we reply to confirm availability.'],
       ['How do I pay?', store.policies.payment || 'This website doesn’t take payments. Ask us about payment options on WhatsApp.'],
       ['How much do jerseys cost?', categories.map(c => c.label + ' jerseys are ' + priceText(c.items)).join('. ') + '.'],
@@ -279,7 +338,7 @@ for (const p of products) {
   ];
   const main = '<div class="list-top"><div class="list-title">' + crumbs('../', [['Home', ''], ['Help', 'help/']]) + '<h1 class="big">Help</h1><p>Ordering, sizes, delivery and what Player Version means.</p></div></div><div class="help"><nav class="chips strip" aria-label="Help topics">' + [...faq.map(([id, h]) => [id, h]), ['versions-explained', 'Player vs Fan Version'], ['privacy', 'Privacy'], ['about', 'About']].map(([id, h]) => '<a class="chip" href="#' + id + '">' + h + '</a>').join('') + '</nav>' + faq.map(([id, h, qs]) => '<section id="' + id + '"><h2>' + h + '</h2><div>' + qs.map(([q, a]) => '<h3>' + esc(q) + '</h3><p>' + esc(a) + '</p>').join('') + (id === 'sizing' ? '<button type="button" class="btn btn-line" data-size-guide>Open the size guide</button>' : '') + '</div></section>').join('') +
     '<section id="versions-explained"><h2>Player vs Fan Version</h2><div class="wide">' + comparison('h3') + '</div></section>' +
-    '<section id="privacy"><h2>Privacy</h2><div><p>This website has no accounts, analytics or advertising trackers. It keeps the list you were browsing in your browser until you close the tab, so you can go back to it.</p><p>If you add your name or PIN code to an order, they go only into the WhatsApp message you choose to send. The website doesn’t store them. WhatsApp and Instagram handle your messages under their own privacy policies.</p><p>The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p></div></section>' +
+    '<section id="privacy"><h2>Privacy</h2><div><p>This website has no accounts, analytics or advertising trackers. Your bag, saved jerseys, recently viewed jerseys, codes and the orders you open in WhatsApp are kept in your own browser. We can’t see them. You can delete them on the <a href="../account/">account page</a>.</p><p>If you arrive from a friend’s or creator’s link, its code is kept for 30 days and added to the WhatsApp message you send. You can remove it in your bag.</p><p>If you add your name, PIN code, number or email to a message, they go only into the WhatsApp message you choose to send. The website doesn’t store them. WhatsApp and Instagram handle your messages under their own privacy policies.</p><p>The site is hosted on GitHub Pages, which logs visitors’ IP addresses for security.</p></div></section>' +
     '<section id="about"><h2>About</h2><div><p>' + esc(store.brandName) + ' specialises in Player Version jerseys: football clubs, India cricket and Formula 1. Every order is a conversation with the store on WhatsApp.</p><p><a href="' + esc(generalChat) + '" target="_blank" rel="noopener">WhatsApp ' + esc(store.whatsappDisplay) + '</a><br><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></p></div></section></div>';
   add('help/', shell({ path: 'help/', title: 'Ordering, Sizes and Delivery Help | ' + store.brandName, description: 'How to order a jersey from ' + store.brandName + ' on WhatsApp, how to choose your size, and how to ask about delivery and returns.', main, jsonld: [{ '@type': 'FAQPage', mainEntity: faq.flatMap(([, , qs]) => qs.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } }))) }, crumbLD([['Home', ''], ['Help', 'help/']])] }));
   add('404.html', shell({ path: '404.html', root: new URL(site).pathname, noindex: true, title: 'Page not found | ' + store.brandName, description: 'This page doesn’t exist.', main: '<div class="lost"><h1 class="big">That page isn’t here</h1><p>The jersey may have moved. Search for your team or see everything we list.</p><div class="ctas"><a class="btn" href="' + new URL(site).pathname + 'jerseys/">Shop jerseys</a><a class="btn btn-line" role="button" data-open="search" href="' + new URL(site).pathname + 'jerseys/">Search</a></div></div>' }), false);
@@ -289,8 +348,10 @@ for (const p of products) {
 const write = (f, s) => { fs.mkdirSync(path.dirname(path.join(OUT, f)), { recursive: true }); fs.writeFileSync(path.join(OUT, f), s); };
 write('assets/catalog.json', JSON.stringify({
   store: { whatsappNumber: store.whatsappNumber, whatsappDisplay: store.whatsappDisplay, sizes: store.sizes, maxQuantity: store.maxQuantity },
-  products: products.map(p => ({ id: p.id, name: p.name, team: p.team, category: p.category, season: p.season || '', version: p.version || '', price: p.price, compareAtPrice: onSale(p) ? p.compareAtPrice : undefined, path: p.path, url: p.url, soldOut: p.soldOut || undefined, soldOutSizes: p.soldOutSizes, terms: terms(p), photo: p.photos[0] && { base: (p.photos[0].cut || p.photos[0]).base, widths: (p.photos[0].cut || p.photos[0]).widths, bleed: p.photos[0].cut?.bleed } }))
+  products: products.map(p => ({ id: p.id, name: p.name, team: p.team, category: p.category, season: p.season || '', version: p.version || '', price: p.price, compareAtPrice: onSale(p) ? p.compareAtPrice : undefined, path: p.path, url: p.url, soldOut: p.soldOut || undefined, soldOutSizes: p.soldOutSizes, lowSizes: p.lowSizes, terms: terms(p), photo: p.photos[0] && { base: (p.photos[0].cut || p.photos[0]).base, widths: (p.photos[0].cut || p.photos[0]).widths, bleed: p.photos[0].cut?.bleed } }))
 }));
+// Only codes that are switched on are published. Anyone can read this file, so don't put a secret code in it.
+write('assets/coupons.json', JSON.stringify(coupons.filter(c => c.enabled)));
 write('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n' + pages.filter(p => p.indexed).map(({ file }) => { const p = products.find(x => x.path === file); return '  <url><loc>' + site + file + '</loc>' + (p ? p.photos.map(x => '<image:image><image:loc>' + site + x.base + '-' + x.widths.at(-1) + '.webp</image:loc></image:image>').join('') : '') + '</url>'; }).join('\n') + '\n</urlset>\n');
 write('robots.txt', 'User-agent: *\nAllow: /\n\nSitemap: ' + site + 'sitemap.xml\n');
 

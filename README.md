@@ -1,6 +1,6 @@
 # Relicz99 store
 
-Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There is no cart, checkout or server.
+Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There is a bag, but no online payment and no server: the bag, saved jerseys and codes live in each visitor's own browser.
 
 ## Change jerseys, prices or stock
 
@@ -9,7 +9,7 @@ Static website for GitHub Pages. Orders go to WhatsApp (+91 70570 59903). There 
 3. Run `npm start` and open the address it prints to check the site.
 4. Commit everything, including the generated pages, and push to `main`.
 
-Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `formula-1/` and `help/` by hand. The build overwrites them.
+Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `formula-1/`, `account/` and `help/` by hand. The build overwrites them.
 
 ### Product fields
 
@@ -25,8 +25,10 @@ Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `fo
 | `images` | List of photos. The first is the main one; the second appears on hover. |
 | `look` | What the shirt looks like. Used on the page and in Google results. |
 | `description`, `material` | Optional extra details. |
-| `soldOut` | `true` marks the jersey sold out and swaps ordering for a restock question. |
+| `soldOut` | `true` marks the jersey sold out and swaps ordering for a "Notify me when available" request on WhatsApp. |
 | `soldOutSizes` | List such as `["S", "XL"]`. Those sizes can't be picked. A size filter appears once any stock is marked. |
+| `stockStatus` | Optional: `in_stock`, `low_stock` or `out_of_stock` for the whole jersey. Leave it out if you don't know. No label is shown then. |
+| `stockBySize` | Optional, per size: `{"S": "out_of_stock", "M": "low_stock"}`. Only use `low_stock` when it's true. |
 
 ### Store settings: `data/store.json`
 
@@ -35,11 +37,42 @@ Don't edit `index.html` or the pages in `jerseys/`, `football/`, `cricket/`, `fo
 - `sizeChart`: empty now. Example: `{"columns": ["Size", "Chest (cm)", "Length (cm)"], "rows": [["S", "…", "…"]]}`.
 - `hero` (five jerseys), `versionPhoto`, `categories[].cover`: product ids used for the big homepage photos. `categories[].banner` is the jersey at the top of a listing page.
 
+### Promo and creator codes: `data/coupons.json`
+
+The three examples (`WELCOME5`, `DOUBLE100`, `CREATOR10`) are switched off, so the live store offers no discount. To start one, check its values, set `enabled` to `true`, then rebuild and publish.
+
+| Field | What it does |
+| --- | --- |
+| `code` | 2 to 24 capital letters, numbers, `-` or `_`. Shoppers can type it in any case. |
+| `type`, `value` | `"percent"` with 5 for 5% off, or `"fixed"` with 100 for ₹100 off. |
+| `minCartValue` | Smallest total, counting only the jerseys the code covers. |
+| `categories`, `productIds` | Limit the code, such as `["Football"]` or `[7, 12]`. |
+| `startsAt`, `expiresAt` | Dates such as `"2027-01-31"`, counted in Indian time. The code works through the whole of the last day. |
+| `firstOrderOnly`, `singleUsePerCustomer`, `maxUses` | **The website can't check these.** The shopper sees that you'll confirm it, and you check it on WhatsApp. |
+| `stackable` | `true` lets the code be used with other stackable codes. Off when missing. |
+| `creatorCode` | `true`, or the creator's name. Adds a Creator Code line to the order. With `value` 0, the code only credits the creator. |
+| `enabled` | `true` or `false`. |
+
+Switched-on codes are published in `assets/coupons.json`, where anyone can read them. A shopper can also edit the WhatsApp message, so check the discount before you confirm an order.
+
+### Links that credit someone
+
+- `?ref=ASHA10` adds a Referral Code line to that visitor's orders for 30 days. It doesn't take anything off the price.
+- `?creator=GOALGOA` does the same with a Creator Code line.
+- `?code=WELCOME5` puts a switched-on code in the visitor's bag.
+
+They work on any page. The website doesn't count visits or orders from them.
+
+### Account page
+
+`account/` explains the wallet and referral rewards as "opening soon" and shows what the visitor's own browser has saved. Balances, sign-in, order status and reminders need a server, so none of those are live.
+
 ## Code
 
 - `tools/images.mjs` makes web-sized photos. It puts each cut-out on one 4:5 canvas at one scale with one shadow. Originals are never changed, and the zoom view shows them.
 - `css/style.css` starts with the colour, type and spacing values. Use those instead of one-off numbers.
 - `tools/build.mjs` writes the pages, sitemap and search index.
-- `js/shared.js` holds the order form, the WhatsApp message and search. The build and the browser both use it.
-- `js/script.js` runs on every page and `js/listing.js` runs on listing pages.
+- `js/shared.js` holds the order form, the WhatsApp messages and search. The build and the browser both use it.
+- `js/script.js` runs on every page, `js/listing.js` on listing pages and `js/account.js` on the account page.
+- `js/cart.js` is the bag, `js/wishlist.js` saved and recently viewed jerseys, `js/coupons.js` the discount rules, `js/attribution.js` the referral and creator links, and `js/ui.js` browser storage and shared helpers.
 - The font is Archivo, under the SIL Open Font License (`assets/fonts/OFL.txt`).

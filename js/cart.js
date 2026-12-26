@@ -1,0 +1,164 @@
+// The bag: what's in it, the codes on it, and the panel that shows it. Only ids, sizes and quantities are stored, so prices are always today's.
+import { esc, money, waLink, bagMessage } from './shared.js';
+import { $, $$, root, catalog, load, loadList, save, photoHTML, setError, contactError } from './ui.js';
+import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode } from './coupons.js';
+import { attribution, forget } from './attribution.js';
+import { setBadge } from './wishlist.js';
+
+const MAX_LINES = 20; // keeps the WhatsApp link short enough to open
+const MAX_QUANTITY = 10;
+const keyOf = l => l.id + '-' + l.size;
+
+export const bag = () => loadList('bag').filter(l => l && Number.isInteger(l.id) && typeof l.size === 'string' && l.quantity >= 1).map(l => ({ id: l.id, size: l.size, quantity: Math.min(MAX_QUANTITY, Math.floor(l.quantity)) }));
+export const bagCount = () => bag().reduce((n, l) => n + l.quantity, 0);
+export const syncBag = () => setBadge('cart', bagCount(), 'Bag');
+
+// Adds jerseys, joining a line that already has the same jersey and size. Returns what to tell the shopper.
+export function addToBag({ id, size, quantity }, max = MAX_QUANTITY) {
+  const lines = bag(), same = lines.find(l => l.id === id && l.size === size);
+  if (same) {
+    const before = same.quantity;
+    same.quantity = Math.min(max, same.quantity + quantity);
+    save('bag', lines);
+    return same.quantity === before + quantity ? '' : 'You can order up to ' + max + ' of one size. Your bag has ' + same.quantity + '.';
+  }
+  if (lines.length >= MAX_LINES) return 'Your bag is full. Order it first, or remove a jersey.';
+  save('bag', [...lines, { id, size, quantity }]);
+  return '';
+}
+
+/* Codes */
+let coupons = [], couponPromise;
+export const codes = () => loadList('codes').filter(isCode);
+export function loadCoupons() {
+  couponPromise ||= fetch(root + 'assets/coupons.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
+  return couponPromise;
+}
+// What codes and links do to these jerseys. Used by the bag and by a single order.
+export function dealFor(items) {
+  const deal = applyCoupons(coupons, codes(), items), from = attribution();
+  return { ...deal, referral: from.referral, creator: deal.creator || from.creator };
+}
+export async function addCode(raw, items) {
+  const code = normaliseCode(raw);
+  if (!code) return 'Enter a code.';
+  if (codes().includes(code)) return code + ' is already on your bag.';
+  let list;
+  try { list = await loadCoupons(); } catch { return 'We couldn’t check that code. Try again.'; }
+  const coupon = list.find(c => c.code === code), clash = coupon && stackError(coupon, list.filter(c => codes().includes(c.code)));
+  const result = evaluateCoupon(coupon, items);
+  if (!result.ok) return result.message;
+  if (clash) return clash;
+  save('codes', [...codes(), code]);
+  return '';
+}
+// A code from a ?code= link waits on the bag until it can be used. Unknown or expired ones are ignored.
+export async function addLinkCode(code) {
+  const list = await loadCoupons().catch(() => []), coupon = list.find(c => c.code === code);
+  if (!coupon || codes().includes(code) || stackError(coupon, list.filter(c => codes().includes(c.code)))) return;
+  if (coupon.expiresAt && evaluateCoupon(coupon, []).message.endsWith('expired.')) return;
+  save('codes', [...codes(), code]);
+}
+
+/* Orders opened in WhatsApp, kept for the account page */
+export const enquiries = () => loadList('enquiries').filter(e => e && e.at && Array.isArray(e.items));
+export const noteEnquiry = (items, total) => save('enquiries', [{ at: Date.now(), total, items: items.map(({ id, size, quantity }) => ({ id, size, quantity })) }, ...enquiries()].slice(0, 10));
+
+/* Lines with today's details. A jersey that has left the shop is dropped; a size that has sold out stays, marked, and isn't counted. */
+export async function bagLines() {
+  const { products, store } = await catalog();
+  const lines = bag().map(l => ({ ...l, product: products.find(p => p.id === l.id) })).filter(l => l.product && store.sizes.includes(l.size));
+  return { store, lines: lines.map(l => ({ ...l, gone: Boolean(l.product.soldOut || l.product.soldOutSizes?.includes(l.size)) })) };
+}
+export const asItems = lines => lines.map(l => ({ id: l.id, category: l.product.category, price: l.product.price, quantity: l.quantity }));
+
+/* Panel */
+const panel = $('#cart'), list = $('[data-bag-lines]'), foot = $('[data-bag-foot]'), extras = $('[data-bag-extras]'), order = $('[data-bag-order]'), promo = $('[data-promo]'), later = $('[data-later]');
+let current = null; // what the panel shows now
+const announce = text => { $('[data-bag-status]').textContent = text; };
+
+const lineHTML = l => '<li class="line' + (l.gone ? ' is-gone' : '') + '" data-line="' + esc(keyOf(l)) + '"><a class="line-photo" href="' + root + l.product.path + '" tabindex="-1" aria-hidden="true">' + photoHTML(l.product, '96px') + '</a><div class="line-text"><h3><a href="' + root + l.product.path + '">' + esc(l.product.name) + '</a></h3>' + (l.product.version ? '<p class="card-version">' + esc(l.product.version) + '</p>' : '') +
+  '<p class="line-size">Size ' + esc(l.size) + (l.gone ? '' : l.quantity > 1 ? ', ' + money(l.product.price) + ' each' : '') + '</p>' + (l.gone ? '<p class="error">Sold out. This isn’t in your total.</p>' : '') +
+  '<div class="line-row">' + (l.gone ? '' : '<div class="qty"><button type="button" data-bag-step="-1" aria-label="Remove one ' + esc(l.product.name) + '"' + (l.quantity <= 1 ? ' disabled' : '') + '>−</button><span aria-hidden="true">' + l.quantity + '</span><button type="button" data-bag-step="1" aria-label="Add one ' + esc(l.product.name) + '"' + (l.quantity >= MAX_QUANTITY ? ' disabled' : '') + '>+</button></div>') +
+  '<button type="button" class="link quiet" data-bag-remove>Remove<span class="sr"> ' + esc(l.product.name) + ', size ' + esc(l.size) + '</span></button>' + (l.gone ? '' : '<p class="line-price">' + money(l.product.price * l.quantity) + '</p>') + '</div></div></li>';
+
+export async function renderBag() {
+  const status = $('[data-bag-error]');
+  status.textContent = '';
+  if (!bag().length) return show({ lines: [], store: null });
+  try {
+    if (codes().length) await loadCoupons().catch(() => {});
+    show(await bagLines());
+  } catch {
+    list.innerHTML = '';
+    foot.hidden = extras.hidden = true;
+    status.textContent = 'Your bag couldn’t load. It’s still saved. Check your connection and open it again.';
+  }
+}
+function show({ lines, store }) {
+  const live = lines.filter(l => !l.gone), deal = dealFor(asItems(live)), n = live.reduce((s, l) => s + l.quantity, 0);
+  current = { lines: live, store, deal };
+  list.innerHTML = lines.map(lineHTML).join('');
+  $('[data-bag-count]').textContent = n || '';
+  $('[data-bag-empty]').hidden = lines.length > 0;
+  extras.hidden = !lines.length;
+  foot.hidden = !live.length;
+  if (!live.length) return;
+
+  $('[data-codes]').innerHTML = deal.results.map(r => '<li class="code' + (r.ok ? '' : ' is-off') + '"><div><strong>' + esc(r.code) + '</strong><span>' + esc(r.ok ? [r.discount ? money(r.discount) + ' off.' : 'Creator code added.', r.note].filter(Boolean).join(' ') : r.message) + '</span></div><button type="button" class="link quiet" data-code-remove="' + esc(r.code) + '">Remove<span class="sr"> ' + esc(r.code) + '</span></button></li>').join('');
+  const from = attribution();
+  $('[data-from]').innerHTML = [['referral', 'Referral code', from.referral], ['creator', 'Creator code', from.creator]].filter(x => x[2]).map(([key, label, code]) => '<button type="button" class="from" data-forget="' + key + '" aria-label="Remove ' + label.toLowerCase() + ' ' + esc(code) + '">' + label + ' <strong>' + esc(code) + '</strong></button>').join('');
+  if (deal.results.length) $('[data-promo-box]').open = true;
+
+  $('[data-sum=subtotal]').textContent = money(deal.subtotal);
+  $('[data-sum-row=savings]').hidden = !deal.discount;
+  $('[data-sum=savings]').textContent = '−' + money(deal.discount);
+  $('[data-sum=total]').textContent = money(deal.total);
+  order.href = waLink(store.whatsappNumber, bagMessage({ lines: live, deal }));
+  setLater();
+}
+function setLater() {
+  const contact = later.elements.contact.value.trim();
+  $('[data-later-send]').href = waLink(current.store.whatsappNumber, bagMessage({ lines: current.lines, deal: current.deal, contact, reminder: true }));
+}
+
+panel.addEventListener('click', e => {
+  const row = e.target.closest('[data-line]'), step = e.target.closest('[data-bag-step]'), remove = e.target.closest('[data-bag-remove]'), code = e.target.closest('[data-code-remove]'), from = e.target.closest('[data-forget]');
+  if (step || remove) {
+    const key = row.dataset.line, at = $$('[data-line]', list).indexOf(row);
+    save('bag', remove ? bag().filter(l => keyOf(l) !== key) : bag().map(l => keyOf(l) === key ? { ...l, quantity: Math.min(MAX_QUANTITY, Math.max(1, l.quantity + Number(step.dataset.bagStep))) } : l));
+    renderBag().then(() => {
+      const rows = $$('[data-line]', list), now = remove ? rows[at] || rows.at(-1) : rows[at];
+      ((step && ($('[data-bag-step="' + step.dataset.bagStep + '"]:not(:disabled)', now) || $('[data-bag-step]:not(:disabled)', now))) || (now && $('[data-bag-remove]', now)) || $('[data-close]', panel)).focus();
+      announce(current?.lines.length ? 'Bag updated. Total ' + money(current.deal.total) : 'Your bag is empty.');
+    });
+  }
+  if (code) { save('codes', codes().filter(c => c !== code.dataset.codeRemove)); renderBag().then(() => { promo.elements.code.focus(); announce('Code removed.'); }); }
+  if (from) { forget(from.dataset.forget); renderBag().then(() => { $('summary', panel).focus(); announce('Code removed.'); }); }
+  if (e.target.closest('[data-bag-clear]')) { save('bag', []); save('codes', []); renderBag().then(() => $('[data-close]', panel).focus()); }
+});
+promo.addEventListener('submit', async e => {
+  e.preventDefault();
+  const button = $('button', promo), field = promo.elements.code;
+  button.disabled = true;
+  const problem = await addCode(field.value, asItems(current.lines));
+  button.disabled = false;
+  setError(promo, 'code', problem);
+  if (problem) return field.focus();
+  field.value = '';
+  await renderBag();
+  $('[data-codes]').scrollIntoView({ block: 'nearest' });
+  announce('Code added. Total ' + money(current.deal.total));
+});
+promo.addEventListener('input', () => setError(promo, 'code', ''));
+later.addEventListener('submit', e => { e.preventDefault(); $('[data-later-send]').click(); });
+later.addEventListener('input', () => { setError(later, 'contact', ''); setLater(); });
+$('[data-later-send]').addEventListener('click', e => {
+  const problem = contactError(later.elements.contact.value.trim());
+  setError(later, 'contact', problem);
+  if (problem) { e.preventDefault(); later.elements.contact.focus(); }
+});
+order.addEventListener('click', () => { noteEnquiry(current.lines, current.deal.total); $('[data-bag-sent]').hidden = false; });
+panel.addEventListener('close', () => { $('[data-bag-sent]').hidden = true; });
+document.addEventListener('saved', () => { syncBag(); });
+addEventListener('storage', () => { if (panel.open) renderBag(); });
