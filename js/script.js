@@ -1,4 +1,4 @@
-import { esc, money, waLink, orderMessage, orderForm, searchItems, initials } from './shared.js';
+import { esc, money, waLink, requestMessage, requestLabel, orderMessage, orderForm, searchItems, initials } from './shared.js';
 
 const root = document.documentElement.dataset.root;
 const $ = (s, el = document) => el.querySelector(s);
@@ -90,11 +90,13 @@ $$('.rail').forEach(rail => {
 });
 
 /* Search */
-const input = $('#q'), results = $('[data-search-results]'), status = $('[data-search-status]'), teamChips = $('[data-search-teams]');
+const input = $('#q'), results = $('[data-search-results]'), status = $('[data-search-status]'), teamChips = $('[data-search-teams]'), searchAsk = $('[data-search-ask]');
 function startSearch() { input.focus(); catalog().catch(() => {}); renderSearch(); }
 async function renderSearch() {
   const q = input.value.trim();
   teamChips.hidden = Boolean(q);
+  searchAsk.textContent = requestLabel(q);
+  searchAsk.href = waLink(new URL(searchAsk.href).pathname.slice(1), requestMessage(q));
   if (!q) { results.innerHTML = ''; status.textContent = ''; return; }
   let data;
   try { data = await catalog(); } catch {
@@ -105,8 +107,7 @@ async function renderSearch() {
   if (input.value.trim() !== q) return;
   const found = searchItems(data.products, q);
   results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + (p.photo ? '<img src="' + root + p.photo.base + '-400.webp" alt="" width="64" height="80"' + (p.photo.bleed ? ' class="bleed"' : '') + ' data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
-    (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '') +
-    (found.length ? '' : '<li><a class="all" target="_blank" rel="noopener" href="' + esc(waLink(data.store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: " + q)) + '">Ask us to find it on WhatsApp</a></li>');
+    (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '');
   teamChips.hidden = Boolean(found.length);
   status.textContent = found.length ? found.length + (found.length === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
 }

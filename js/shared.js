@@ -27,6 +27,14 @@ export function orderMessage({ product, size, quantity = 1, name = '', pincode =
   ].join('\n');
 }
 export const restockMessage = p => 'Hi! Is this jersey coming back in stock?\n\nProduct: ' + p.name + '\nProduct Link: ' + p.url;
+export const requestMessage = (wanted = '', sport) => [ // a jersey the site doesn't list; `sport` is only passed by the listing pages, which also ask for season and size
+  "Hi! I'm looking for a jersey I can't find on your website:",
+  '',
+  ...(sport ? ['Sport: ' + sport] : []),
+  'Team or player: ' + wanted,
+  ...(sport !== undefined ? ['Season: ', 'Size: '] : [])
+].join('\n');
+export const requestLabel = wanted => wanted ? 'Request “' + (wanted.length > 32 ? wanted.slice(0, 31).trim() + '…' : wanted) + '” on WhatsApp' : 'Request a jersey on WhatsApp';
 export const questionMessage = p => 'Hi! I have a question about this jersey:\n\nProduct: ' + p.name + '\nProduct Link: ' + p.url;
 
 /* Order form ------------------------------------------------------------ */

@@ -1,4 +1,4 @@
-import { normalise, searchItems, waLink } from './shared.js';
+import { normalise, searchItems, waLink, requestMessage, requestLabel } from './shared.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -15,6 +15,7 @@ function setOrder(value) {
   options.forEach(o => o.setAttribute('aria-selected', o === chosen));
   $('#sort-now').textContent = chosen.textContent;
 }
+const setRequest = (link, ...wanted) => { link.href = waLink(new URL(link.href).pathname.slice(1), requestMessage(...wanted)); };
 const boxes = () => $$('input[type=checkbox]', form);
 function setPicked(el, n) {
   if (!el) return;
@@ -75,9 +76,11 @@ function render() {
   grid.hidden = !shown.length;
   if (!shown.length) {
     $('[data-empty-text]').textContent = query ? 'We don’t list anything for “' + query + '”' + (filters ? ' with these filters.' : ' yet. We may still be able to find it for you.') : 'Remove a filter to see more jerseys.';
-    const ask = $('[data-empty-ask]');
-    if (query) ask.href = waLink(new URL(ask.href).pathname.slice(1), "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: " + query);
+    setRequest($('[data-empty-ask]'), query);
   }
+  const more = $('[data-request]'), ask = $('[data-request-ask]');
+  more.hidden = !shown.length; // the empty state has its own request button
+  setRequest(ask, query, ask.dataset.sport);
 }
 const remember = () => { try { sessionStorage.setItem('last-list', location.href); } catch {} };
 function apply() { toURL(); render(); remember(); }
@@ -104,6 +107,9 @@ function findTeam() {
   teams.forEach(t => { t.el.hidden = !found.has(t); });
   teamList.hidden = !found.size;
   $('[data-no-team]').textContent = found.size ? '' : 'No matching teams';
+  const ask = $('[data-team-ask]');
+  ask.hidden = found.size > 0;
+  if (!ask.hidden) { setRequest(ask, text); ask.textContent = requestLabel(text); }
   $('[data-team-clear]').hidden = !find.value;
   teamList.scrollTop = 0;
   fade();

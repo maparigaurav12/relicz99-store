@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { esc, money, initials, waLink, orderForm, questionMessage, normalise } from '../js/shared.js';
+import { esc, money, initials, waLink, orderForm, questionMessage, requestMessage, requestLabel, normalise } from '../js/shared.js';
 
 const DATA = process.env.DATA_DIR || 'data', OUT = process.env.OUT_DIR || '.';
 const readJSON = (f, dir = DATA) => JSON.parse(fs.readFileSync(path.join(dir, f)));
@@ -105,7 +105,7 @@ function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length 
     '<ul class="menu-help"><li><a href="' + root + 'help/#ordering">How to order</a></li><li><button type="button" data-versions>Player vs Fan Version</button></li><li><button type="button" data-size-guide>Size guide</button></li><li><a href="' + root + 'help/#delivery">Delivery and returns</a></li><li><a href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener">Instagram ' + esc(store.instagramHandle) + '</a></li></ul></div>' +
     '<div class="menu-foot"><a class="btn btn-full" href="' + esc(generalChat) + '" target="_blank" rel="noopener">' + icon.chat + 'Chat on WhatsApp</a></div></dialog>\n' +
     '<dialog id="search" class="sheet search" aria-label="Search jerseys"><form action="' + root + 'jerseys/" role="search"><label class="sr" for="q">Search by team, country or colour</label>' + icon.search + '<input id="q" name="q" type="search" placeholder="Team, country or colour" autocomplete="off" enterkeyhint="search">' + closeBtn('Close search') + '</form><div class="search-body"><p class="search-status" role="status" data-search-status></p><ul class="results" data-search-results></ul><div data-search-teams><h2>Teams</h2><div class="chips">' +
-    teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div></div></div></dialog>\n' +
+    teams.map(t => '<a class="chip" href="' + teamHref(root, t) + '">' + esc(t.name) + '</a>').join('') + '</div></div></div><p class="search-ask">Can’t see your team or kit? <a class="link" data-search-ask target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, requestMessage())) + '">' + requestLabel() + '</a></p></dialog>\n' +
     sizeGuide() + versionsDialog() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
 }
 const teamHref = (root, t) => root + (t.items.length === 1 ? t.items[0].path : 'jerseys/?team=' + encodeURIComponent(t.name));
@@ -175,7 +175,7 @@ const add = (file, html, indexed = true) => { pages.push({ file, indexed }); con
   '<figure class="slip"><div class="slip-photo">' + img('', sample, { sizes: '(min-width:1000px) 26vw, 45vw', alt: '' }) + '</div><div class="slip-text"><figcaption>Your message, typed for you</figcaption><p class="slip-name">' + esc(sample.name) + '</p><dl>' +
     [['Size', store.sizes[2] || store.sizes[0]], ['Quantity', 1], ['Price', money(sample.price)], ['Season', sample.season], ['Version', sample.version]].filter(([, v]) => v).map(([k, v]) => '<div><dt>' + k + '</dt><dd>' + esc(v) + '</dd></div>').join('') + '</dl><p class="slip-note">The jersey’s link is included, so we know exactly which one you want.</p></div></figure></section>\n' +
 
-  '<section class="ask"><div><h2 class="big">Can’t find your jersey?</h2><p>Tell us the team, player or design you want and we’ll help you find it.</p><a class="btn" href="' + esc(waLink(store.whatsappNumber, "Hi! I'm looking for a jersey I can't find on your website:\n\nTeam or player: ")) + '" target="_blank" rel="noopener">Ask on WhatsApp' + icon.arrow + '</a></div><a class="ask-social" href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener"><span>Follow us on Instagram</span><strong>' + esc(store.instagramHandle) + '</strong></a></section>';
+  '<section class="ask"><div><h2 class="big">Can’t find your jersey?</h2><p>Tell us the team, player or design you want and we’ll help you find it.</p><a class="btn" href="' + esc(waLink(store.whatsappNumber, requestMessage())) + '" target="_blank" rel="noopener">Ask on WhatsApp' + icon.arrow + '</a></div><a class="ask-social" href="' + esc(store.instagramUrl) + '" target="_blank" rel="noopener"><span>Follow us on Instagram</span><strong>' + esc(store.instagramHandle) + '</strong></a></section>';
   add('', shell({ path: '', root: '', title: 'Football, Cricket and F1 Jerseys Online | ' + store.brandName, description: 'Shop Player Version club, India cricket and Mercedes F1 jerseys ' + priceText(products) + '. Sizes ' + sizeRange + '. Choose your jersey and order on WhatsApp.', main,
     jsonld: [{ '@type': 'Organization', '@id': site + '#store', name: store.brandName, url: site, logo: site + 'assets/icon-180.png', sameAs: [store.instagramUrl], contactPoint: { '@type': 'ContactPoint', contactType: 'sales', telephone: '+' + store.whatsappNumber } }, { '@type': 'WebSite', name: store.brandName, url: site, potentialAction: { '@type': 'SearchAction', target: site + 'jerseys/?q={search_term_string}', 'query-input': 'required name=search_term_string' } }] }));
 }
@@ -204,9 +204,9 @@ function filterGroup([key, label, values]) {
   return '<details open data-group="' + key + '"><summary>' + label + '<span class="picked" data-picked></span></summary>' +
     (find ? '<div class="team-find">' + icon.search + '<input type="text" role="searchbox" data-team-find aria-label="Search team" placeholder="Search team" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done"><button type="button" class="icon" data-team-clear aria-label="Clear team search" hidden>' + icon.close + '</button></div>' : '') +
     '<div class="opts opts-' + key + (find ? ' bounded" data-bounded' : '"') + '>' + values.map(([v, n]) => '<label' + (find ? ' data-terms="' + esc(teamTerms(v)) + '"' : '') + '><input type="checkbox" name="' + key + '" value="' + esc(v) + '"><span>' + (key === 'price' ? money(v) : esc(v)) + '</span><small>' + n + '</small></label>').join('') + '</div>' +
-    (find ? '<p class="no-team" role="status" data-no-team></p>' : '') + '</details>';
+    (find ? '<p class="no-team" role="status" data-no-team></p><a class="link team-ask" data-team-ask target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, requestMessage())) + '" hidden>' + requestLabel() + '</a>' : '') + '</details>';
 }
-function listingPage({ slug, h1, title, description, intro, items, trail, banner }) {
+function listingPage({ slug, h1, title, description, intro, items, trail, banner, sport = '' }) {
   const root = '../', groups = facets(items);
   const tabs = [['jerseys/', 'All', products.length], ...categories.map(c => [c.slug + '/', c.label, c.items.length])];
   const main = '<div class="list-top"><div class="list-title">' + crumbs(root, trail) + '<h1 class="big">' + esc(h1) + '</h1><p>' + intro + '</p></div>' + (byId(banner) ? '<div class="list-photo" aria-hidden="true">' + img(root, byId(banner), { sizes: '(min-width:700px) 30vw, 50vw', alt: '' }) + '</div>' : '') + '</div>' +
@@ -217,7 +217,8 @@ function listingPage({ slug, h1, title, description, intro, items, trail, banner
     '<div class="list">' +
     '<dialog id="filters" class="filters" aria-label="Filters"><div class="filters-head"><h2>Filter</h2><button type="button" class="link" data-clear data-clear-all hidden>Clear all</button>' + closeBtn('Close filters') + '</div><form data-filters>' + groups.map(filterGroup).join('') + '</form><div class="filters-foot"><button type="button" class="btn btn-line" data-clear data-clear-all hidden>Clear all</button><button type="button" class="btn" data-close data-show>Show ' + count(items.length) + '</button></div></dialog>' +
     '<div class="list-main"><div class="status"><p role="status" data-count>' + count(items.length) + '</p><div class="active strip" data-active></div></div><div class="grid' + (items.length < 3 ? ' pair' : '') + '" data-grid>' + items.map((p, i) => card(root, p, { eager: i < 2 })).join('') + '</div>' +
-    '<div class="empty" data-empty hidden><h2>No jerseys match</h2><p data-empty-text></p><div class="ctas"><button type="button" class="btn" data-clear>Show all jerseys</button><a class="btn btn-line" data-empty-ask target="_blank" rel="noopener" href="' + esc(generalChat) + '">Ask us to find it</a></div></div></div></div>';
+    '<div class="empty" data-empty hidden><h2>No jerseys match</h2><p data-empty-text></p><div class="ctas"><button type="button" class="btn" data-clear>Show all jerseys</button><a class="btn btn-line" data-empty-ask target="_blank" rel="noopener" href="' + esc(generalChat) + '">Ask us to find it</a></div></div></div></div>' +
+    '<section class="ask request" data-request><h2 class="big">Can’t find your jersey?</h2><div><p>Tell us the team, season and size you want and we’ll check if we can get it for you.</p><a class="btn" data-request-ask data-sport="' + esc(sport) + '" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, requestMessage('', sport))) + '">Request on WhatsApp' + icon.arrow + '</a></div></section>';
   add(slug + '/', shell({ path: slug + '/', title, description, main, listing: true, active: slug + '/', jsonld: [crumbLD(trail), itemListLD(h1, items)] }));
 }
 listingPage({ slug: 'jerseys', h1: 'All jerseys', title: 'All Jerseys: Football, Cricket and F1 | ' + store.brandName, description: count(products.length) + ' from ' + teams.length + ' teams, ' + priceText(products) + '. Filter by team, colour or price and order on WhatsApp.', intro: esc(teams.length + ' teams, ' + priceText(products) + ', in sizes ' + sizeRange + '.'), items: products, trail: [['Home', ''], ['All jerseys', 'jerseys/']], banner: store.hero[2] });
@@ -228,7 +229,7 @@ for (const c of categories) {
     Cricket: ['India cricket jerseys', 'India Cricket Jerseys: Test, T20 and ODI | ' + store.brandName, 'India national team cricket jerseys: ' + list(c.items.map(p => p.name)) + ', ' + priceText(c.items) + '. Order on WhatsApp.', list(c.items.map(p => p.name)) + ', ' + priceText(c.items) + ' each.'],
     'Formula 1': ['Formula 1 jerseys', 'Mercedes AMG Petronas F1 Jerseys | ' + store.brandName, 'Mercedes AMG Petronas Formula 1 team jerseys in ' + list(c.items.map(p => (p.colour || '').toLowerCase())) + ', ' + priceText(c.items) + '. Order on WhatsApp.', list(names) + ' team jerseys in ' + list(c.items.map(p => (p.colour || '').toLowerCase())) + ', ' + priceText(c.items) + ' each.']
   }[c.name] || [c.label + ' jerseys', c.label + ' Jerseys | ' + store.brandName, c.label + ' jerseys ' + priceText(c.items) + '. Order on WhatsApp.', count(c.items.length) + ', ' + priceText(c.items) + '.'];
-  listingPage({ slug: c.slug, h1: copy[0], title: copy[1], description: copy[2], intro: esc(copy[3]), items: c.items, trail: [['Home', ''], [copy[0], c.slug + '/']], banner: c.banner });
+  listingPage({ slug: c.slug, h1: copy[0], title: copy[1], description: copy[2], intro: esc(copy[3]), items: c.items, trail: [['Home', ''], [copy[0], c.slug + '/']], banner: c.banner, sport: c.name });
 }
 
 /* Product pages --------------------------------------------------------- */
