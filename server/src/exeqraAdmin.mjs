@@ -19,16 +19,20 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, us
   }
 
   // Collections are named by slug in the settings, but EXEQRA's addresses need the id.
-  let known = [], listedAt = -Infinity;
+  let known = [], listedAt = -Infinity, queryMissing = false;
   async function idOf(name) {
-    const wanted = collections[name], find = () => known.filter(c => c.id === wanted || same(c.slug) === same(wanted));
+    const wanted = String(collections[name] ?? '');
+    // A collection id (a cuid such as cmy4rvhm500bgqp07qku6jauo) can be used as it is, so no GET /api/collections lookup is needed.
+    if (/^c[a-z0-9]{20,}$/i.test(wanted)) return wanted;
+    const find = () => known.filter(c => c.id === wanted || same(c.slug) === same(wanted));
     let found = find();
     if (!found.length && now() - listedAt > RELIST) {
       const all = [];
       for (let page = 1; page <= MAX_PAGES; page++) {
         const r = await call('GET', '/collections', { query: { page, limit: PAGE } });
-        all.push(...r.collections);
-        if (all.length >= r.total || !r.collections.length) break;
+        const page_ = Array.isArray(r?.collections) ? r.collections : Array.isArray(r?.data) ? r.data : [];
+        all.push(...page_);
+        if (all.length >= (r?.total ?? 0) || !page_.length) break;
       }
       known = all;
       listedAt = now();
@@ -50,17 +54,28 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, us
       if (!wanted.length || wanted.some(([, v]) => !v.length || v.some(x => typeof x !== 'string' || !x.trim()))) throw new Error('list("' + name + '") needs a value for every filter'); // EXEQRA ignores an empty filter and would return everyone's records
       const id = await idOf(name);
       if (!id) return null;
+      const clause = ([field, vals]) => vals.length > 1 ? { field, op: 'in', value: vals } : { field, op: 'eq', value: vals[0] };
+      const where_ = wanted.length === 1 ? clause(wanted[0]) : { and: wanted.map(clause) };
       const filters = JSON.stringify(wanted.map(([fieldKey, value]) => value.length > 1 ? { fieldKey, operator: 'in', value } : { fieldKey, operator: 'eq', value: value[0] }));
       const records = [];
       for (let page = 1; page <= MAX_PAGES; page++) {
         let r;
-        try { r = await call('GET', '/collections/' + encodeURIComponent(id) + '/records', { query: { filters, page, limit: PAGE, sortField: 'id', sortDir: 'asc' } }); } catch (e) {
+        try {
+          // EXEQRA's query endpoint first; older deployments without it answer 404/405, and then the records list is used.
+          if (!queryMissing) {
+            try { r = await call('POST', '/collections/' + encodeURIComponent(id) + '/query', { body: { where: where_, page, limit: PAGE } }); }
+            catch (e) { if (e.status !== 404 && e.status !== 405) throw e; queryMissing = true; }
+          }
+          if (queryMissing) r = await call('GET', '/collections/' + encodeURIComponent(id) + '/records', { query: { filters, page, limit: PAGE, sortField: 'id', sortDir: 'asc' } });
+        } catch (e) {
           if (e.status !== 404) throw e;
           known = [];
+          listedAt = -Infinity; // look the collections up again next time, so a missing id doesn't hide the slug-named collections
           return null;
         }
-        records.push(...r.records);
-        if (r.records.length < PAGE) break;
+        const batch = (Array.isArray(r?.records) ? r.records : Array.isArray(r?.data) ? r.data : []).map(row => row && typeof row === 'object' && row.data && typeof row.data === 'object' ? { ...row, id: row.id || row._id || row.record_id || '' } : { id: row?.id || row?._id || row?.record_id || '', data: row && typeof row === 'object' ? row : {} });
+        records.push(...batch);
+        if (batch.length < PAGE) break;
       }
       // EXEQRA compares text without upper and lower case, but Firebase ids that differ only in case are different people. So every record is checked again.
       return records.filter(r => wanted.every(([k, v]) => v.includes(r.data?.[k])));
@@ -80,7 +95,11 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, us
         data = await res.json().catch(() => null);
       } catch (e) { throw new ExeqraError(0, 'EXEQRA Users ingest didn’t answer: ' + e.name); }
       if (res.status === 401 || res.status === 403) throw new ExeqraError(res.status, 'EXEQRA refused the Users ingest token (' + res.status + '). It may have been regenerated.');
-      if (!res.ok) throw new ExeqraError(res.status, 'EXEQRA Users ingest failed (' + res.status + ')');
+      if (!res.ok) {
+        const why = [data?.error?.message, typeof data?.error === 'string' ? data.error : '', data?.message].find(v => typeof v === 'string' && v.trim()) || '';
+        const safe = why.replace(/\s+/g, ' ').split(usersIngestToken).join('[redacted]').slice(0, 200);
+        throw new ExeqraError(res.status, 'EXEQRA Users ingest failed (' + res.status + ')' + (safe ? ': ' + safe : ''));
+      }
       // Some ingest answers report per-record failures inside a 200.
       const failed = data && (data.success === false || data.ok === false || (Array.isArray(data.errors) && data.errors.length) || Number(data.failed) > 0 || Number(data.failedCount) > 0);
       if (failed) throw new ExeqraError(502, 'EXEQRA Users ingest didn’t save the record');

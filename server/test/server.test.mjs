@@ -52,7 +52,7 @@ async function call(method, path, { token = tokens.mint(), body, origin = SITE }
 }
 const user = uid => mock.rows('users').find(u => u.firebase_uid === uid);
 const ingests = () => mock.calls.filter(c => c.path === INGEST_PATH);
-const noDirectWrites = () => mock.calls.filter(c => ['POST', 'PATCH', 'PUT'].includes(c.method) && /cmy4rvhm500bgqp07qku6jauo/.test(c.path));
+const noDirectWrites = () => mock.calls.filter(c => ['POST', 'PATCH', 'PUT'].includes(c.method) && /cmy4rvhm500bgqp07qku6jauo/.test(c.path) && !c.path.endsWith('/query')); // POST …/query only reads
 beforeEach(() => start());
 
 describe('sign-in', () => {
@@ -228,7 +228,9 @@ describe('orders', () => {
       mock.state.fail = status;
       const r = await call('GET', '/api/me/orders');
       assert.equal(r.status, 502);
-      assert.doesNotMatch(JSON.stringify(r.body), /EXEQRA|token|boom/i);
+      assert.equal(r.body.error.message, 'Our store server isn’t answering. Try again in a minute.');
+      assert.match(r.body.error.detail, /EXEQRA/); // the safe reason is visible for diagnosis
+      assert.doesNotMatch(JSON.stringify(r.body), new RegExp(TOKEN + '|boom'));
     }
     assert.match(logs.at(-1), /EXEQRA_API_TOKEN/);
     assert.doesNotMatch(logs.join(), new RegExp(TOKEN));
@@ -430,5 +432,44 @@ describe('settings and orders by firebase_uid', () => {
     start(data);
     const r = await call('GET', '/api/me/orders', { token: tokens.mint({ email: 'asha@example.com', email_verified: true }) });
     assert.deepEqual(r.body.orders.map(o => o.order_number), ['R99-6001', 'R99-5001', 'R99-7001', 'R99-1002', 'R99-1001']);
+  });
+});
+
+describe('EXEQRA addresses and collection ids', () => {
+  test('EXEQRA_BASE_URL may end in /api or slashes without doubling /api', () => {
+    for (const v of ['https://api.exeqra.com', 'https://api.exeqra.com/', 'https://api.exeqra.com/api', 'https://api.exeqra.com/api/', ' https://api.exeqra.com/API ']) assert.equal(settings({ EXEQRA_BASE_URL: v }).exeqra.baseUrl, 'https://api.exeqra.com', v);
+  });
+  test('collection ids are used directly, without listing collections, and a missing one does not hide slug collections', async () => {
+    const { orders, order_items, ...rest } = seed();
+    start(rest);
+    const urls = [];
+    const db = createExeqraAdmin({ ...settings({ EXEQRA_USERS_INGEST_TOKEN: INGEST_TOKEN }).exeqra, fetch: (url, init) => { urls.push(new URL(url).pathname); return mock.handle(new Request(url, init)); } });
+    assert.deepEqual(await db.list('users', { firebase_uid: 'uid-ravi' }).then(rows => rows.map(r => r.data.firebase_uid)), ['uid-ravi']);
+    assert.equal(await db.list('orders', { customer_id: 'uid-asha' }), null);
+    assert.deepEqual(await db.list('products', { slug: 'liverpool-26-27' }).then(rows => rows.map(r => r.data.product_id)), ['p-liv']);
+    assert.equal(urls.includes('/api/collections'), true, 'slug names still look collections up');
+    assert.ok(!urls.some(p => p === '/api/collections/cmy4rvhm500bgqp07qku6jauo' ), 'no lookup by id');
+    const before = urls.length;
+    const db2 = createExeqraAdmin({ ...settings().exeqra, fetch: (url, init) => { urls.push(new URL(url).pathname); return mock.handle(new Request(url, init)); } });
+    await db2.list('ledger', { firebase_uid: 'uid-ravi' });
+    assert.ok(!urls.slice(before).includes('/api/collections'), 'cuid ids skip GET /api/collections');
+  });
+  test('query answers with flat rows are read like records', async () => {
+    const flat = async (url, init) => {
+      const u = new URL(url);
+      if (u.pathname.endsWith('/query')) return Response.json({ records: [{ _id: 'rec1', firebase_uid: 'uid-ravi', full_name: 'Ravi Rao' }], total: 1 });
+      return mock.handle(new Request(url, init));
+    };
+    start();
+    const db = createExeqraAdmin({ ...settings().exeqra, fetch: flat });
+    const rows = await db.list('users', { firebase_uid: 'uid-ravi' });
+    assert.deepEqual(rows.map(r => [r.id, r.data.full_name]), [['rec1', 'Ravi Rao']]);
+  });
+  test('a 502 names the EXEQRA failure in detail without any token', async () => {
+    start(seed(), { EXEQRA_USERS_INGEST_TOKEN: 'wrong-ingest-token' });
+    const r = await call('POST', '/api/me/sync', { body: {} });
+    assert.equal(r.status, 502);
+    assert.match(r.body.error.detail, /Users ingest token \(401\)/);
+    assert.doesNotMatch(JSON.stringify(r.body) + logs.join(), /wrong-ingest-token|test-users-ingest|test-vendor-token/);
   });
 });

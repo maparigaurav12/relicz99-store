@@ -17,6 +17,14 @@ const ROUTES = {
   '/api/whatsapp-enquiry': { POST: { open: true, enquiry: true } }
 };
 
+// Keeps any configured secret, and anything that looks like a token, out of the detail shown to the browser.
+function safeDetail(message, settings = {}) {
+  let text = String(message || '').slice(0, 300);
+  const secrets = [settings.exeqra?.token, settings.exeqra?.usersIngestToken, settings.enquiry?.EXEQRA_ORDER_INGEST_TOKEN, settings.enquiry?.EXEQRA_ORDER_INGESTION_TOKEN].filter(v => typeof v === 'string' && v.length >= 6);
+  for (const secret of secrets) text = text.split(secret).join('[redacted]');
+  return text.replace(/Bearer\s+\S+/gi, 'Bearer [redacted]').replace(/\b(?:col|wk|wka|ck)_[a-z0-9]{8,}\b/gi, '[redacted]');
+}
+
 export function createApp({ db, verify, settings, log = console.error }) {
   const limit = createLimiter(60), limitWrites = createLimiter(6);
 
@@ -48,7 +56,9 @@ export function createApp({ db, verify, settings, log = console.error }) {
     } catch (e) {
       if (e instanceof HttpError) return Response.json({ error: { code: e.code, message: e.message, ...(e.fields && { fields: e.fields }) } }, { status: e.status, headers });
       log(e instanceof ExeqraError ? e.message : e); // details stay in the server log
-      return Response.json({ error: { code: 'unavailable', message: 'Our store server isn’t answering. Try again in a minute.' } }, { status: e instanceof ExeqraError ? 502 : 500, headers });
+      // The shopper sees the same message; `detail` names the EXEQRA step and status so a failure can be diagnosed from the Network tab. Tokens are never part of it.
+      const detail = e instanceof ExeqraError ? safeDetail(e.message, settings) : undefined;
+      return Response.json({ error: { code: 'unavailable', message: 'Our store server isn’t answering. Try again in a minute.', ...(detail && { detail }) } }, { status: e instanceof ExeqraError ? 502 : 500, headers });
     }
   };
 }

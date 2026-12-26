@@ -5,7 +5,7 @@ const LOCAL = /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/;
 export function readConfig(env = process.env) {
   const missing = ['FIREBASE_PROJECT_ID', 'EXEQRA_BASE_URL', 'EXEQRA_API_TOKEN', 'EXEQRA_WORKSPACE_ID', 'ALLOWED_ORIGINS'].filter(k => !env[k]?.trim());
   if (missing.length) throw new Error('Missing settings: ' + missing.join(', ') + '. See .env.example.');
-  const baseUrl = env.EXEQRA_BASE_URL.trim().replace(/\/+$/, ''), allowedOrigins = list(env.ALLOWED_ORIGINS);
+  const baseUrl = env.EXEQRA_BASE_URL.trim().replace(/\/+$/, '').replace(/\/api$/i, '').replace(/\/+$/, ''), allowedOrigins = list(env.ALLOWED_ORIGINS);
   if (!/^https:\/\/[^/\s]/.test(baseUrl) && !LOCAL.test(baseUrl)) throw new Error('EXEQRA_BASE_URL must start with https://');
   for (const o of allowedOrigins) if (!/^https?:\/\/[a-z0-9.-]+(:\d+)?$/i.test(o) && !/^http:\/\/(localhost|127\.0\.0\.1):\*$/.test(o)) throw new Error('ALLOWED_ORIGINS: "' + o + '" must be an origin such as https://example.com, with no path. Only localhost can use :*');
   return {
