@@ -1,15 +1,18 @@
 // Small helpers every page script shares: finding elements, dialogs, the jersey catalogue and what this browser remembers.
-import { esc, money, initials, saveButton } from './shared.js';
+import { esc, money, waLink, initials, priceHTML, flagHTML, saveButton } from './shared.js';
 
 export const root = document.documentElement.dataset.root;
 export const $ = (s, el = document) => el.querySelector(s);
 export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const openDialog = d => { if (d && !d.open) d.showModal(); };
 
-/* Catalogue: loaded the first time something needs it */
+/* Live catalogue: only there when the build was given an EXEQRA address. Otherwise this is null and nothing extra is loaded. */
+export const exeqra = document.getElementById('exeqra') ? import('./exeqra.js').catch(() => null) : null;
+
+/* Catalogue: loaded the first time something needs it, with live prices and stock when they're available */
 let catalogPromise;
 export function catalog() {
-  catalogPromise ||= fetch(root + 'assets/catalog.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { catalogPromise = undefined; throw e; });
+  catalogPromise ||= fetch(root + 'assets/catalog.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(async data => (exeqra && (await exeqra)?.overlay(data)) || data).catch(e => { catalogPromise = undefined; throw e; });
   return catalogPromise;
 }
 
@@ -35,8 +38,12 @@ addEventListener('pageshow', e => { if (e.persisted) document.dispatchEvent(new 
 export const photoHTML = (p, sizes, alt = '') => p.photo
   ? '<img src="' + root + p.photo.base + '-400.webp" srcset="' + p.photo.widths.map(w => root + p.photo.base + '-' + w + '.webp ' + w + 'w').join(', ') + '" sizes="' + sizes + '" alt="' + esc(alt) + '" loading="lazy" decoding="async"' + (p.photo.bleed ? ' class="bleed"' : '') + ' data-initials="' + esc(initials(p.name)) + '">'
   : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>';
-export const cardHTML = (p, sizes) => '<article class="card' + (p.soldOut ? ' is-out' : '') + '"><div class="card-photo">' + photoHTML(p, sizes, p.name + ' jersey') + (p.soldOut ? '<span class="flag">Sold out</span>' : '') + saveButton(p) + '</div>' +
-  '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<h3><a href="' + root + p.path + '">' + esc(p.name) + '</a></h3><p class="card-price"><span class="price">' + money(p.price) + '</span></p></div></article>';
+const arrow = '<svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+export const cardHTML = (p, sizes, order = false) => '<article class="card' + (p.soldOut ? ' is-out' : '') + '"><div class="card-photo">' + photoHTML(p, sizes, p.name + ' jersey') + flagHTML(p) + saveButton(p) + '</div>' +
+  '<div class="card-text">' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + '<h3><a href="' + root + p.path + '">' + esc(p.name) + '</a></h3>' + (order ? '</div><div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p><button type="button" class="card-order" data-quick="' + p.id + '" data-href="' + root + p.path + '"><span>' + (p.soldOut ? 'View jersey' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></span>' + arrow + '</button></div></article>' : '<p class="card-price">' + priceHTML(p) + '</p></div></article>');
+// A jersey that is in EXEQRA but has no page here yet. It can be asked for on WhatsApp, not opened, saved or put in the bag.
+export const extraCardHTML = (p, store) => '<article class="card is-extra' + (p.soldOut ? ' is-out' : '') + '"><div class="card-photo">' + (p.image ? '<img src="' + esc(p.image) + '" alt="' + esc(p.name) + ' jersey" loading="lazy" decoding="async" data-initials="' + esc(initials(p.name)) + '">' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + flagHTML(p) + '</div><div class="card-text"><h3>' + esc(p.name) + '</h3></div>' +
+  '<div class="card-buy"><p class="card-price">' + priceHTML(p) + '</p><a class="card-order" target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, p.soldOut ? 'Hi! Please tell me when this jersey is back in stock:\n\nProduct: ' + p.name + '\nSize: ' : "Hi! I'm interested in ordering:\n\nProduct: " + p.name + '\nPrice: ' + money(p.price) + '\nSize: ')) + '">' + (p.soldOut ? 'Ask us' : 'Order now') + '<span class="sr">, ' + esc(p.name) + '</span></a></div></article>';
 
 /* Form errors */
 export function setError(form, key, text) {

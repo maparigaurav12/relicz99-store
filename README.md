@@ -63,6 +63,22 @@ Switched-on codes are published in `assets/coupons.json`, where anyone can read 
 
 They work on any page. The website doesn't count visits or orders from them.
 
+### Live catalogue from EXEQRA: `exeqra` in `data/store.json`
+
+Off while `baseUrl` is empty: the shop then uses only the files here and never contacts EXEQRA. To switch it on, set `baseUrl`, rebuild and publish.
+
+| Field | What it does |
+| --- | --- |
+| `baseUrl` | The EXEQRA server, such as `https://api.example.com`. Must be `https`. Read only from this file, never from the page address. |
+| `viewToken` | Sent as `x-exeqra-view-token`. **Anyone can read it in the published page.** Leave it empty and use public views. If the views need a token, put a proxy in front that adds it. |
+| `views` | The public view names. |
+
+- The server must allow requests from this site's address (CORS): methods `POST` and `OPTIONS`, headers `Content-Type`, `If-None-Match` and `x-exeqra-view-token`, with `ETag` exposed.
+- A jersey is matched by its `slug`, which must be the same in EXEQRA and `data/products.json`. Live prices, sizes, stock, extra photos and reviews then replace or add to the built page. Names, descriptions and the main photo stay as built.
+- A jersey only in EXEQRA appears in lists with a WhatsApp link, but has no page until you add it to `data/products.json`. A jersey missing from EXEQRA stays listed as built, so to hide it, mark it sold out or remove it here.
+- `collections/?slug=…` shows a running collection.
+- If EXEQRA is slow or down, pages keep what was built. Search engines and link previews always see the built prices, so keep `data/products.json` up to date.
+
 ### Account page
 
 `account/` explains the wallet and referral rewards as "opening soon" and shows what the visitor's own browser has saved. Balances, sign-in, order status and reminders need a server, so none of those are live.
@@ -75,4 +91,5 @@ They work on any page. The website doesn't count visits or orders from them.
 - `js/shared.js` holds the order form, the WhatsApp messages and search. The build and the browser both use it.
 - `js/script.js` runs on every page, `js/listing.js` on listing pages and `js/account.js` on the account page.
 - `js/cart.js` is the bag, `js/wishlist.js` saved and recently viewed jerseys, `js/coupons.js` the discount rules, `js/attribution.js` the referral and creator links, and `js/ui.js` browser storage and shared helpers.
+- `js/exeqra.js` asks EXEQRA's public views and turns the answers into the shop's shapes, `js/live.js` puts them on the page, and `js/collection.js` runs the collection page.
 - The font is Archivo, under the SIL Open Font License (`assets/fonts/OFL.txt`).

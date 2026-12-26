@@ -1,5 +1,5 @@
 // The bag: what's in it, the codes on it, and the panel that shows it. Only ids, sizes and quantities are stored, so prices are always today's.
-import { esc, money, waLink, bagMessage } from './shared.js';
+import { esc, money, priceOf, waLink, bagMessage } from './shared.js';
 import { $, $$, root, catalog, load, loadList, save, photoHTML, setError, contactError } from './ui.js';
 import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode } from './coupons.js';
 import { attribution, forget } from './attribution.js';
@@ -67,10 +67,10 @@ export const noteEnquiry = (items, total) => save('enquiries', [{ at: Date.now()
 /* Lines with today's details. A jersey that has left the shop is dropped; a size that has sold out stays, marked, and isn't counted. */
 export async function bagLines() {
   const { products, store } = await catalog();
-  const lines = bag().map(l => ({ ...l, product: products.find(p => p.id === l.id) })).filter(l => l.product && store.sizes.includes(l.size));
-  return { store, lines: lines.map(l => ({ ...l, gone: Boolean(l.product.soldOut || l.product.soldOutSizes?.includes(l.size)) })) };
+  const lines = bag().map(l => ({ ...l, product: products.find(p => p.id === l.id) })).filter(l => l.product && [...store.sizes, ...(l.product.sizes || [])].includes(l.size));
+  return { store, lines: lines.map(l => ({ ...l, gone: Boolean(l.product.soldOut || l.product.soldOutSizes?.includes(l.size) || (l.product.sizes && !l.product.sizes.includes(l.size))) })) };
 }
-export const asItems = lines => lines.map(l => ({ id: l.id, category: l.product.category, price: l.product.price, quantity: l.quantity }));
+export const asItems = lines => lines.map(l => ({ id: l.id, category: l.product.category, price: priceOf(l.product, l.size), quantity: l.quantity }));
 
 /* Panel */
 const panel = $('#cart'), list = $('[data-bag-lines]'), foot = $('[data-bag-foot]'), extras = $('[data-bag-extras]'), order = $('[data-bag-order]'), promo = $('[data-promo]'), later = $('[data-later]');
@@ -78,9 +78,9 @@ let current = null; // what the panel shows now
 const announce = text => { $('[data-bag-status]').textContent = text; };
 
 const lineHTML = l => '<li class="line' + (l.gone ? ' is-gone' : '') + '" data-line="' + esc(keyOf(l)) + '"><a class="line-photo" href="' + root + l.product.path + '" tabindex="-1" aria-hidden="true">' + photoHTML(l.product, '96px') + '</a><div class="line-text"><h3><a href="' + root + l.product.path + '">' + esc(l.product.name) + '</a></h3>' + (l.product.version ? '<p class="card-version">' + esc(l.product.version) + '</p>' : '') +
-  '<p class="line-size">Size ' + esc(l.size) + (l.gone ? '' : l.quantity > 1 ? ', ' + money(l.product.price) + ' each' : '') + '</p>' + (l.gone ? '<p class="error">Sold out. This isn’t in your total.</p>' : '') +
+  '<p class="line-size">Size ' + esc(l.size) + (l.gone ? '' : l.quantity > 1 ? ', ' + money(priceOf(l.product, l.size)) + ' each' : '') + '</p>' + (l.gone ? '<p class="error">Sold out. This isn’t in your total.</p>' : '') +
   '<div class="line-row">' + (l.gone ? '' : '<div class="qty"><button type="button" data-bag-step="-1" aria-label="Remove one ' + esc(l.product.name) + '"' + (l.quantity <= 1 ? ' disabled' : '') + '>−</button><span aria-hidden="true">' + l.quantity + '</span><button type="button" data-bag-step="1" aria-label="Add one ' + esc(l.product.name) + '"' + (l.quantity >= MAX_QUANTITY ? ' disabled' : '') + '>+</button></div>') +
-  '<button type="button" class="link quiet" data-bag-remove>Remove<span class="sr"> ' + esc(l.product.name) + ', size ' + esc(l.size) + '</span></button>' + (l.gone ? '' : '<p class="line-price">' + money(l.product.price * l.quantity) + '</p>') + '</div></div></li>';
+  '<button type="button" class="link quiet" data-bag-remove>Remove<span class="sr"> ' + esc(l.product.name) + ', size ' + esc(l.size) + '</span></button>' + (l.gone ? '' : '<p class="line-price">' + money(priceOf(l.product, l.size) * l.quantity) + '</p>') + '</div></div></li>';
 
 export async function renderBag() {
   const status = $('[data-bag-error]');

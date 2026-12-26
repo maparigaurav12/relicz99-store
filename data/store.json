@@ -109,5 +109,20 @@
       "F1",
       "Merc"
     ]
+  },
+  "exeqra": {
+    "baseUrl": "",
+    "viewToken": "",
+    "views": {
+      "products": "vw_products_public",
+      "variants": "vw_variants_public",
+      "productMedia": "vw_product_media_public",
+      "categories": "vw_categories_public",
+      "categoryMappings": "vw_category_mappings_public",
+      "collections": "vw_collections_public",
+      "collectionItems": "vw_collection_items_public",
+      "reviews": "vw_reviews_public",
+      "reviewMedia": "vw_review_media_public"
+    }
   }
 }

@@ -1,5 +1,5 @@
 // Account page: shows what this browser has saved. There is no sign-in yet, so nothing here is fetched from a customer record.
-import { esc, money } from './shared.js';
+import { esc, money, priceOf } from './shared.js';
 import { $, root, catalog, cardHTML, forgetAll } from './ui.js';
 import { attribution } from './attribution.js';
 import { addToBag, bagLines, enquiries, renderBag } from './cart.js';
@@ -21,7 +21,7 @@ async function draw() {
 
   const live = bag.lines.filter(l => !l.gone), n = live.reduce((sum, l) => sum + l.quantity, 0);
   $('[data-my-bag]').innerHTML = live.length
-    ? '<p class="mine-big">' + jerseys(n) + '</p><p>' + money(live.reduce((sum, l) => sum + l.product.price * l.quantity, 0)) + ' before any codes.</p><button type="button" class="btn btn-gold" data-open="cart">View bag</button>'
+    ? '<p class="mine-big">' + jerseys(n) + '</p><p>' + money(live.reduce((sum, l) => sum + priceOf(l.product, l.size) * l.quantity, 0)) + ' before any codes.</p><button type="button" class="btn btn-gold" data-open="cart">View bag</button>'
     : '<p>Your bag is empty.</p><a class="link" href="' + root + 'jerseys/">Shop jerseys</a>';
 
   const past = enquiries().map(e => ({ ...e, items: e.items.map(i => ({ ...i, product: find(i.id) })).filter(i => i.product) })).filter(e => e.items.length);

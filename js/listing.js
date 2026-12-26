@@ -1,11 +1,11 @@
-import { normalise, searchItems, waLink, requestMessage, requestLabel } from './shared.js';
+import { esc, money, normalise, searchItems, waLink, requestMessage, requestLabel } from './shared.js';
+import { $, $$, catalog, exeqra, extraCardHTML } from './ui.js';
 
-const $ = (s, el = document) => el.querySelector(s);
-const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const grid = $('[data-grid]'), form = $('[data-filters]'), dialog = $('#filters');
 const cards = $$('.card', grid).map((el, i) => ({ el, i, ...el.dataset, id: Number(el.dataset.id), price: Number(el.dataset.price) }));
 const KEYS = ['team', 'kit', 'season', 'colour', 'price', 'size'];
 let query = '', order = '';
+let liveMatch = null; // slugs EXEQRA says match the current search and filters
 
 const sortBox = $('[data-sort]'), sortOpen = $('.sort-open'), sortMenu = $('.sort-menu'), options = $$('[role=option]', sortMenu);
 let at = 0;
@@ -47,6 +47,7 @@ const plural = n => n + (n === 1 ? ' jersey' : ' jerseys');
 function render() {
   const picked = Object.fromEntries(KEYS.map(k => [k, form ? $$('input[name=' + k + ']:checked', form).map(i => i.value) : []]));
   let shown = query ? searchItems(cards, query) : cards;
+  if (liveMatch) { const local = new Set(shown); shown = cards.filter(c => query ? local.has(c) || liveMatch.has(c.slug) : !c.live || liveMatch.has(c.slug)); }
   shown = shown.filter(c => KEYS.every(k => has(c, k, picked[k])));
   const compare = { new: (a, b) => b.id - a.id, low: (a, b) => a.price - b.price || a.i - b.i, high: (a, b) => b.price - a.price || a.i - b.i, az: (a, b) => a.name.localeCompare(b.name) }[order] || ((a, b) => a.i - b.i);
   const visible = new Set(shown);
@@ -83,7 +84,7 @@ function render() {
   setRequest(ask, query, ask.dataset.sport);
 }
 const remember = () => { try { sessionStorage.setItem('last-list', location.href); } catch {} };
-function apply() { toURL(); render(); remember(); }
+function apply() { liveMatch = null; toURL(); render(); remember(); askLive(); }
 
 form?.addEventListener('change', apply);
 form?.addEventListener('submit', e => e.preventDefault());
@@ -165,6 +166,58 @@ document.addEventListener('pointerdown', e => { if (isOpen() && !sortBox.contain
 sortBox.addEventListener('focusout', e => { if (isOpen() && e.relatedTarget && !sortBox.contains(e.relatedTarget)) openSort(false, false); });
 
 fromURL(); render(); remember();
+
+/* Live catalogue: the page works straight away from what was built, then EXEQRA's prices, stock and matches take over */
+let live = null, asked = 0; // live: { api, sport } once the live catalogue has loaded
+async function askLive() {
+  const turn = ++asked;
+  if (!live) return;
+  const picked = k => $$('input[name=' + k + ']:checked', form).map(i => i.value), prices = picked('price').map(Number), sizes = picked('size');
+  if (!query && !prices.length && !sizes.length) return;
+  grid.setAttribute('aria-busy', 'true');
+  let match = null;
+  try { match = (await live.api.matching({ q: query, selectedSizes: sizes, sport: live.sport, minPrice: prices.length ? Math.min(...prices) : undefined, maxPrice: prices.length ? Math.max(...prices) : undefined, sortBy: { low: 'price_asc', high: 'price_desc', new: 'newest', az: 'name' }[order] })).slugs; } catch {}
+  if (turn !== asked) return; // a newer search is already running
+  grid.removeAttribute('aria-busy');
+  liveMatch = match;
+  render();
+}
+function setFacet(key, values, label = esc) {
+  const box = $('.opts-' + key, form);
+  if (!box) return;
+  const on = new Set($$('input:checked', box).map(i => i.value));
+  box.innerHTML = values.map(([v, n]) => '<label><input type="checkbox" name="' + key + '" value="' + esc(v) + '"' + (on.has(String(v)) ? ' checked' : '') + '><span>' + label(v) + '</span><small>' + n + '</small></label>').join('');
+}
+async function connect() {
+  const api = await exeqra, data = await catalog();
+  if (!api || !data.live) return;
+  const { refreshCard } = await import('./live.js'), byId = new Map(data.products.map(p => [p.id, p]));
+  const open = (p, all) => p.soldOut ? '' : (p.sizes || all).filter(s => !(p.soldOutSizes || []).includes(s)).join('|');
+  const sports = {};
+  cards.forEach(c => {
+    const p = byId.get(c.id);
+    if (!p?.live) return;
+    Object.assign(c, { live: true, slug: p.path.split('/').at(-2), price: p.price, size: open(p, data.store.sizes) });
+    if (p.sport) sports[p.sport] = (sports[p.sport] || 0) + 1;
+    refreshCard(c.el, p);
+  });
+  // On a sport's own page, use the name EXEQRA has for that sport, learnt from the jerseys already here.
+  const sport = $('[data-request-ask]').dataset.sport ? Object.keys(sports).sort((a, b) => sports[b] - sports[a])[0] : undefined;
+  const extras = data.extra.filter(p => !$('[data-request-ask]').dataset.sport || (sport && p.sport === sport));
+  extras.forEach((p, n) => {
+    grid.insertAdjacentHTML('beforeend', extraCardHTML(p, data.store));
+    cards.push({ el: grid.lastElementChild, i: 1000 + n, id: 1e6 - n, live: true, slug: p.slug, name: p.name, price: p.price, size: open(p, data.store.sizes), team: '', kit: '', season: '', colour: '', terms: normalise(p.name) });
+  });
+  const count = values => [...values.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map())];
+  setFacet('price', count(cards.map(c => c.price)).sort((a, b) => a[0] - b[0]), money);
+  const sizes = [...new Set([...data.store.sizes, ...cards.flatMap(c => c.size.split('|').filter(Boolean))])];
+  setFacet('size', sizes.map(s => [s, cards.filter(c => c.size.split('|').includes(s)).length]));
+  live = { api, sport };
+  fromURL();
+  render();
+  askLive();
+}
+if (exeqra) connect().catch(() => {});
 if (find) { pickedFirst(); fade(); }
 const tabs = $('.tabs'), tab = $('[aria-current]', tabs); // on narrow screens, bring the current sport into view
 if (tab) tabs.scrollLeft = tab.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2;

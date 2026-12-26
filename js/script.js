@@ -1,5 +1,5 @@
-import { esc, money, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
-import { $, $$, root, catalog, openDialog, setError, contactError, cardHTML } from './ui.js';
+import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
+import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML } from './ui.js';
 import { capture } from './attribution.js';
 import { addToBag, addLinkCode, codes, dealFor, loadCoupons, noteEnquiry, renderBag, syncBag } from './cart.js';
 import { noteViewed, renderSaved, syncSaved, viewed } from './wishlist.js';
@@ -83,13 +83,14 @@ if (!calm.matches && 'IntersectionObserver' in window) {
 }
 
 /* Sideways strips: arrow buttons for mouse users */
-$$('.rail').forEach(rail => {
+function bindRail(rail) {
   const buttons = $$('[data-rail]', rail.closest('section'));
   const sync = () => buttons.forEach(b => { b.disabled = b.dataset.rail < 0 ? rail.scrollLeft < 8 : rail.scrollLeft > rail.scrollWidth - rail.clientWidth - 8; });
   buttons.forEach(b => b.addEventListener('click', () => rail.scrollBy({ left: b.dataset.rail * rail.clientWidth * .75, behavior: calm.matches ? 'auto' : 'smooth' })));
   rail.addEventListener('scroll', sync, { passive: true });
   sync();
-});
+}
+$$('.rail').forEach(bindRail);
 
 /* Search */
 const input = $('#q'), results = $('[data-search-results]'), status = $('[data-search-status]'), teamChips = $('[data-search-teams]'), searchAsk = $('[data-search-ask]');
@@ -138,9 +139,9 @@ export function bindOrder(form, product, store) {
   const plainLink = button.href;
   const update = () => {
     const { errors, order } = readOrder(form, product, store);
-    order.deal = errors.quantity ? undefined : dealFor([{ id: product.id, category: product.category, price: product.price, quantity: order.quantity }]);
+    order.deal = errors.quantity ? undefined : dealFor([{ id: product.id, category: product.category, price: priceOf(product, order.size), quantity: order.quantity }]);
     button.href = Object.keys(errors).length ? plainLink : waLink(store.whatsappNumber, orderMessage(order));
-    $('[data-total]', form).textContent = errors.quantity ? '' : order.deal.discount ? order.deal.codes.join(', ') + ': ' + money(order.deal.discount) + ' off. Estimated total ' + money(order.deal.total) : order.quantity > 1 ? order.quantity + ' jerseys, ' + money(product.price * order.quantity) : '';
+    $('[data-total]', form).textContent = errors.quantity ? '' : order.deal.discount ? order.deal.codes.join(', ') + ': ' + money(order.deal.discount) + ' off. Estimated total ' + money(order.deal.total) : order.quantity > 1 ? order.quantity + ' jerseys, ' + money(priceOf(product, order.size) * order.quantity) : '';
     $$('[data-step]', form).forEach(b => { b.disabled = b.dataset.step < 0 ? qty.value <= 1 : qty.value >= store.maxQuantity; });
     form.dispatchEvent(new CustomEvent('orderchange', { detail: order }));
     return { errors, order };
@@ -216,31 +217,42 @@ if (page) {
     syncSaved();
   }).catch(() => {});
 }
-if (pageForm) {
-  bindOrder(pageForm, page.product, page.store);
-
-  const bar = $('[data-sticky]'), order = $('[data-order-now]', pageForm);
-  new IntersectionObserver(([e]) => { const show = !e.isIntersecting; bar.classList.toggle('on', show); bar.inert = !show; }).observe(order);
-  pageForm.addEventListener('orderchange', e => { $('[data-sticky-size]').textContent = e.detail.size ? 'Size ' + e.detail.size + (e.detail.quantity > 1 ? ', ' + e.detail.quantity + ' jerseys' : '') : 'Select a size'; });
-  $('[data-sticky-order]').addEventListener('click', () => order.click());
+function bindPageOrder(form, product, store) {
+  bindOrder(form, product, store);
+  const bar = $('[data-sticky]'), order = $('[data-order-now]', form);
+  form.addEventListener('orderchange', e => { if (product.sizePrices) $('.buy-price').innerHTML = priceHTML({ ...product, price: priceOf(product, e.detail.size), compareAtPrice: product.sizePrices[e.detail.size] ? undefined : product.compareAtPrice }); });
+  if (!bar) return () => {};
+  const watch = new IntersectionObserver(([e]) => { const show = !e.isIntersecting; bar.classList.toggle('on', show); bar.inert = !show; }), press = () => order.click();
+  watch.observe(order);
+  form.addEventListener('orderchange', e => { $('strong', bar).textContent = money(priceOf(product, e.detail.size)); $('[data-sticky-size]').textContent = e.detail.size ? 'Size ' + e.detail.size + (e.detail.quantity > 1 ? ', ' + e.detail.quantity + ' jerseys' : '') : 'Select a size'; });
+  $('[data-sticky-order]').addEventListener('click', press);
+  return () => { watch.disconnect(); $('[data-sticky-order]').removeEventListener('click', press); }; // when live stock replaces the form
 }
-$$('[data-zoom]').forEach(b => b.addEventListener('click', () => {
-  const box = $('#zoom');
-  $('img', box).src = b.dataset.zoom;
+const unbindPageOrder = pageForm && bindPageOrder(pageForm, page.product, page.store);
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-zoom]'), box = $('#zoom');
+  if (!b || b.hasAttribute('disabled')) return;
+  const img = $('img', box);
+  box.dataset.alt ??= img.alt;
+  img.alt = b.dataset.zoomAlt || box.dataset.alt;
+  img.src = b.dataset.zoom;
+  $('.zoom-scroll', box).classList.remove('in');
   openDialog(box);
-}));
+});
 $('#zoom .zoom-scroll')?.addEventListener('click', e => {
   const box = e.currentTarget, r = box.firstElementChild.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
   if (box.classList.toggle('in')) { box.scrollLeft = x * box.scrollWidth - box.clientWidth / 2; box.scrollTop = y * box.scrollHeight - box.clientHeight / 2; }
 });
 
 /* Several photos: the thumbnails and the swipe strip follow each other */
-const gallery = $('[data-gallery]');
-if (gallery) {
+function bindGallery() {
+  const gallery = $('[data-gallery]');
+  if (!gallery) return;
   const thumbs = $$('[data-thumb]');
   thumbs.forEach(t => t.addEventListener('click', () => gallery.scrollTo({ left: t.dataset.thumb * gallery.clientWidth, behavior: calm.matches ? 'auto' : 'smooth' })));
   gallery.addEventListener('scroll', () => { const at = Math.round(gallery.scrollLeft / gallery.clientWidth); thumbs.forEach((t, i) => i === at ? t.setAttribute('aria-current', 'true') : t.removeAttribute('aria-current')); }, { passive: true });
 }
+bindGallery();
 
 /* Back to results keeps the filters, search and scroll position of the list you came from */
 const back = $('[data-back]');
@@ -263,9 +275,10 @@ document.addEventListener('click', async e => {
     const p = products.find(x => x.id === Number(b.dataset.quick));
     if (!p || p.soldOut) throw new Error('open the page instead');
     const w = p.photo && (p.photo.widths.find(x => x >= 800) || p.photo.widths.at(-1));
-    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '"' + (p.photo.bleed ? ' class="bleed"' : '') + '>' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '') + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
+    $('[data-quick-body]').innerHTML = '<div class="quick-photo">' + (p.photo ? '<img src="' + root + p.photo.base + '-' + w + '.webp" alt="' + esc(p.name) + ' jersey" data-initials="' + esc(initials(p.name)) + '"' + (p.photo.bleed ? ' class="bleed"' : '') + '>' : '<div class="no-photo"><span>' + esc(initials(p.name)) + '</span></div>') + '</div><div class="quick-text"><h2 id="quick-title">' + esc(p.name) + '</h2><p class="buy-price">' + (p.live ? priceHTML(p) : money(p.price) + (p.compareAtPrice ? ' <s>' + money(p.compareAtPrice) + '</s>' : '')) + '</p>' + (p.version ? '<p class="card-version">' + esc(p.version) + '</p>' : '') + orderForm(p, store, 'k') + '<a class="question" href="' + root + p.path + '">See full details</a></div>';
     b.closest('dialog')?.close();
     bindOrder($('#quick [data-order]'), p, store);
+    if (p.sizePrices) { const show = e => { $('#quick .buy-price').innerHTML = priceHTML({ ...p, price: priceOf(p, e.detail.size), compareAtPrice: p.sizePrices[e.detail.size] ? undefined : p.compareAtPrice }); }; $('#quick [data-order]').addEventListener('orderchange', show); }
     bindNotify($('#quick [data-notify]'), p, store);
     syncSaved();
     openDialog($('#quick'));
@@ -288,3 +301,6 @@ $('[data-fit]').addEventListener('submit', e => {
 
 /* Home: hovering a team shows its jersey */
 $$('[data-team-photo]').forEach(a => ['pointerenter', 'focus'].forEach(type => a.addEventListener(type, () => $$('[data-photo]').forEach(d => d.classList.toggle('on', d.dataset.photo === a.dataset.teamPhoto)))));
+
+/* Live prices, stock, photos and reviews, when the shop is connected to EXEQRA */
+if (exeqra) import('./live.js').then(m => m.start({ page, bindPageOrder, unbindPageOrder, bindNotify, bindGallery, bindRail })).catch(() => {});

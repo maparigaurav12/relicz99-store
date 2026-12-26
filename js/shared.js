@@ -1,5 +1,9 @@
 // Used by both the page builder (tools/build.mjs) and the browser, so an order form looks and behaves the same everywhere.
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export const priceOf = (p, size) => p.sizePrices?.[size] ?? p.price; // some sizes can cost more, when the live catalogue says so
+export const onSale = p => p.compareAtPrice > p.price;
+export const priceHTML = p => '<span class="price">' + (onSale(p) ? '<span class="sr">Now </span>' : '') + money(p.price) + (onSale(p) ? ' <s><span class="sr">was </span>' + money(p.compareAtPrice) + '</s> <span class="off">' + Math.round((1 - p.price / p.compareAtPrice) * 100) + '% off</span>' : '') + '</span>';
+export const flagHTML = p => p.soldOut ? '<span class="flag">Sold out</span>' : onSale(p) ? '<span class="flag">Sale</span>' : p.stockStatus === 'low_stock' ? '<span class="flag">Low stock</span>' : '';
 export const money = amount => '₹' + Number(amount).toLocaleString('en-IN');
 export const initials = name => name.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 
@@ -23,7 +27,7 @@ export function bagMessage({ lines, deal, contact = '', reminder = false }) {
       ...(p.version ? ['Version: ' + p.version] : []),
       'Size: ' + size,
       'Quantity: ' + quantity,
-      'Price: ' + money(p.price * quantity) + (quantity > 1 ? ' (' + money(p.price) + ' × ' + quantity + ')' : ''),
+      'Price: ' + money(priceOf(p, size) * quantity) + (quantity > 1 ? ' (' + money(priceOf(p, size)) + ' × ' + quantity + ')' : ''),
       'Link: ' + p.url,
       ''
     ]),
@@ -37,8 +41,8 @@ export function bagMessage({ lines, deal, contact = '', reminder = false }) {
 
 export function orderMessage({ product, size, quantity = 1, name = '', pincode = '', deal }) {
   const total = quantity > 1
-    ? money(product.price * quantity) + ' (' + money(product.price) + ' × ' + quantity + ')'
-    : money(product.price);
+    ? money(priceOf(product, size) * quantity) + ' (' + money(priceOf(product, size)) + ' × ' + quantity + ')'
+    : money(priceOf(product, size));
   return [
     "Hi! I'm interested in ordering:",
     '',
@@ -83,9 +87,9 @@ function notifyForm(p, store, prefix, sizes) {
 /* Order form ------------------------------------------------------------ */
 export function orderForm(p, store, prefix) {
   if (p.soldOut) {
-    return '<div class="order"><p class="sold-note">Sold out right now.</p>' + notifyForm(p, store, prefix, store.sizes) + '</div>';
+    return '<div class="order"><p class="sold-note">Sold out right now.</p>' + notifyForm(p, store, prefix, p.sizes || store.sizes) + '</div>';
   }
-  const sizes = store.sizes.map(s => {
+  const all = p.sizes || store.sizes, sizes = all.map(s => {
     const out = (p.soldOutSizes || []).includes(s), low = !out && (p.lowSizes || []).includes(s);
     return '<label class="size' + (out ? ' is-out' : '') + '"><input type="radio" name="size" value="' + esc(s) + '"' + (out ? ' disabled' : '') +
       '><span>' + esc(s) + (out ? '<span class="sr"> sold out</span>' : low ? '<small>Low stock</small>' : '') + '</span></label>';
@@ -110,7 +114,7 @@ export function orderForm(p, store, prefix) {
     '<p class="error" id="' + id('pin-error') + '" data-error="pincode" role="alert"></p></div></div></details>' +
     '<div class="sent" data-sent hidden tabindex="-1"><p><strong>Send the message in WhatsApp to place your enquiry.</strong> Your order is confirmed only when we reply.</p>' +
     '<p>WhatsApp didn’t open? <a data-sent-link target="_blank" rel="noopener" href="' + esc(waLink(store.whatsappNumber, questionMessage(p))) + '">Try again</a> or <button type="button" class="link" data-copy>copy the message</button> and send it to ' + esc(store.whatsappDisplay) + '.</p></div>' +
-    '</form>' + (p.soldOutSizes?.length ? '<details class="extra notify-box"><summary>Your size sold out?</summary>' + notifyForm(p, store, prefix, store.sizes.filter(s => p.soldOutSizes.includes(s))) + '</details>' : '');
+    '</form>' + (p.soldOutSizes?.length ? '<details class="extra notify-box"><summary>Your size sold out?</summary>' + notifyForm(p, store, prefix, all.filter(s => p.soldOutSizes.includes(s))) + '</details>' : '');
 }
 
 /* Search ---------------------------------------------------------------- */
