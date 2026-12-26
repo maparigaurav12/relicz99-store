@@ -375,6 +375,10 @@ dialog[open]::backdrop{opacity:1}
 .from{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);padding:0 var(--s3);background:var(--stone);font-size:var(--t-s);overflow-wrap:anywhere;text-align:left}
 .from::after{content:"×";margin-left:2px;font-size:1.2rem;line-height:1}
 @media (hover:hover){.from:hover{background:var(--ash)}}
+.promo-gate{display:grid;justify-items:start;gap:var(--s3);padding:var(--s2) 0 var(--s3)}
+.promo-gate p{margin:0;color:var(--muted)}
+.promo-gate .btn{min-height:44px;padding:0 22px}
+.promo[hidden],.promo-gate[hidden]{display:none}
 .promo{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 var(--s2);padding:var(--s1) 0 var(--s3)}
 .promo input{text-transform:uppercase}
 .promo input::placeholder{text-transform:none;color:var(--muted);opacity:1}

@@ -7,6 +7,7 @@ import { api, busy, cameFromLink, finishLink, fullPhone, linkEmail, onUser, phon
 const box = $('[data-member]'), profile = $('[data-profile]'), emailForm = $('[data-email-form]'), phoneForm = $('[data-phone-form]'), codeForm = $('[data-code-form]');
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const asked = new URLSearchParams(location.search).get('next') || '', next = /^jerseys\/[a-z0-9-]+\/$/.test(asked) ? asked : ''; // only ever back to one of our jersey pages
+const askedBack = new URLSearchParams(location.search).get('back') || '', back = /^(?:[a-z0-9-]+\/)*$/.test(askedBack) && !askedBack.startsWith('account/') ? askedBack : ''; // the page a shopper came from to sign in, such as the bag
 let wantsFocus = false;
 
 function show(state) {
@@ -181,6 +182,7 @@ async function start(user) {
     const { profile: p } = await api('/api/me/sync', { method: 'POST', body: {} });
     if (mine !== turn) return;
     if (next) return location.replace(root + next + '#write-review');
+    if (back) return location.replace(root + back);
     $('[data-signed-in-as]').textContent = p.email || user.email || fullPhone(user.phoneNumber || '');
     fill(p);
     show('in');

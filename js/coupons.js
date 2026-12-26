@@ -8,8 +8,13 @@ export const isCode = code => /^[A-Z0-9][A-Z0-9_-]{1,23}$/.test(code);
 // A date without a time covers the whole day in India: it starts at 00:00 and expires at 23:59:59.
 export const moment = (date, end) => Date.parse(/^\d{4}-\d\d-\d\d$/.test(date) ? date + (end ? 'T23:59:59+05:30' : 'T00:00:00+05:30') : date);
 
-export function evaluateCoupon(coupon, items, now = Date.now()) {
+// Coupons need a signed-in shopper. `who` is { signedIn, userId }; anything else counts as signed out.
+export const SIGN_IN_TO_USE = 'Sign in to apply coupon codes.';
+export const signedInAs = who => Boolean(who && who.signedIn === true && who.userId);
+
+export function evaluateCoupon(coupon, items, now = Date.now(), who) {
   const code = coupon?.code || '', no = (message, eligibleSubtotal = 0) => ({ ok: false, code, discount: 0, eligibleSubtotal, message, note: '' });
+  if (!signedInAs(who)) return no(SIGN_IN_TO_USE);
   if (!coupon || !coupon.enabled) return no('We don’t recognise that code.');
   if (coupon.startsAt && now < moment(coupon.startsAt)) return no(code + ' isn’t active yet.');
   if (coupon.expiresAt && now > moment(coupon.expiresAt, true)) return no(code + ' has expired.');
@@ -29,14 +34,15 @@ export function stackError(coupon, applied) {
   return clash ? coupon.code + ' can’t be combined with ' + clash.code + '. Remove ' + clash.code + ' to use it.' : '';
 }
 
-export function applyCoupons(coupons, codes, items, now = Date.now()) {
+export function applyCoupons(coupons, codes, items, now = Date.now(), who) {
   const subtotal = items.reduce((sum, i) => sum + i.price * i.quantity, 0), used = [], results = [];
+  if (!signedInAs(who)) return { subtotal, discount: 0, total: subtotal, codes: [], creator: '', results }; // signed out: no code counts, whatever is saved
   let discount = 0;
   for (const code of codes) {
     const coupon = coupons.find(c => c.code === code);
     if (!coupon) continue;
     const clash = stackError(coupon, used);
-    const r = clash ? { ok: false, code, discount: 0, eligibleSubtotal: 0, message: clash, note: '' } : evaluateCoupon(coupon, items, now);
+    const r = clash ? { ok: false, code, discount: 0, eligibleSubtotal: 0, message: clash, note: '' } : evaluateCoupon(coupon, items, now, who);
     if (r.ok) { r.discount = Math.min(r.discount, subtotal - discount); discount += r.discount; used.push(coupon); }
     results.push(r);
   }

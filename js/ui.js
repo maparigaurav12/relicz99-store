@@ -27,7 +27,7 @@ export function save(key, value) {
   document.dispatchEvent(new CustomEvent('saved', { detail: key }));
 }
 export function forgetAll() {
-  for (const k of ['bag', 'codes', 'wishlist', 'viewed', 'enquiries', 'referral', 'creator', 'signInEmail']) { delete memory[k]; try { localStorage.removeItem(PREFIX + k); } catch {} }
+  for (const k of ['bag', 'codes', 'wishlist', 'viewed', 'enquiries', 'referral', 'creator', 'signInEmail', 'coupon-owner']) { delete memory[k]; try { localStorage.removeItem(PREFIX + k); } catch {} }
   document.dispatchEvent(new CustomEvent('saved'));
 }
 export const loadList = key => { const v = load(key, []); return Array.isArray(v) ? v : []; };

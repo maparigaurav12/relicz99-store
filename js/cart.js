@@ -1,7 +1,7 @@
 // The bag: what's in it, the codes on it, and the panel that shows it. Only ids, sizes and quantities are stored, so prices are always today's.
 import { esc, money, priceOf, waLink, bagMessage } from './shared.js';
 import { $, $$, root, catalog, load, loadList, save, photoHTML, setError, contactError } from './ui.js';
-import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode } from './coupons.js';
+import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode, signedInAs, SIGN_IN_TO_USE } from './coupons.js';
 import { attribution, forget } from './attribution.js';
 import { setBadge } from './wishlist.js';
 
@@ -34,19 +34,38 @@ export function loadCoupons() {
   couponPromise ||= fetch(root + 'assets/coupons.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
   return couponPromise;
 }
+/* Who is signed in. Coupons only count for a signed-in shopper, so until Firebase says who is here, nobody is.
+   When sign-in isn't set up (no #auth on the page), nobody can be signed in and coupons stay locked. */
+const authTag = document.getElementById('auth');
+let who = { signedIn: false, userId: '' }, watching;
+export const couponAccess = () => who;
+const OWNER = 'coupon-owner'; // the account that last had coupons unlocked here, so signing out can clear them
+function watchSignIn() {
+  if (!authTag) return Promise.resolve();
+  watching ||= import('./auth.js').then(m => new Promise((known, failed) => m.onUser(user => { known();
+    const id = user?.uid || '', owner = load(OWNER, '');
+    if (id) { if (owner && owner !== id) save('codes', []); save(OWNER, id); } // someone else signed in on this browser
+    else if (owner) { save('codes', []); save(OWNER, ''); } // signed out: the coupon goes with the account
+    const changed = who.userId !== id;
+    who = { signedIn: Boolean(id), userId: id };
+    if (changed) { renderBag(); document.dispatchEvent(new CustomEvent('saved', { detail: 'sign-in' })); }
+  })).catch(failed)).catch(() => { watching = undefined; }); // resolves once Firebase has said who is here
+  return watching;
+}
 // What codes and links do to these jerseys. Used by the bag and by a single order.
 export function dealFor(items) {
-  const deal = applyCoupons(coupons, codes(), items), from = attribution();
+  const deal = applyCoupons(coupons, codes(), items, Date.now(), who), from = attribution();
   return { ...deal, referral: from.referral, creator: deal.creator || from.creator };
 }
 export async function addCode(raw, items) {
+  if (!signedInAs(who)) return SIGN_IN_TO_USE;
   const code = normaliseCode(raw);
   if (!code) return 'Enter a code.';
   if (codes().includes(code)) return code + ' is already on your bag.';
   let list;
   try { list = await loadCoupons(); } catch { return 'We couldn’t check that code. Try again.'; }
   const coupon = list.find(c => c.code === code), clash = coupon && stackError(coupon, list.filter(c => codes().includes(c.code)));
-  const result = evaluateCoupon(coupon, items);
+  const result = evaluateCoupon(coupon, items, Date.now(), who);
   if (!result.ok) return result.message;
   if (clash) return clash;
   save('codes', [...codes(), code]);
@@ -87,6 +106,7 @@ export async function renderBag() {
   status.textContent = '';
   if (!bag().length) return show({ lines: [], store: null });
   try {
+    await watchSignIn();
     if (codes().length) await loadCoupons().catch(() => {});
     show(await bagLines());
   } catch {
@@ -109,6 +129,7 @@ function show({ lines, store }) {
   const from = attribution();
   $('[data-from]').innerHTML = [['referral', 'Referral code', from.referral], ['creator', 'Creator code', from.creator]].filter(x => x[2]).map(([key, label, code]) => '<button type="button" class="from" data-forget="' + key + '" aria-label="Remove ' + label.toLowerCase() + ' ' + esc(code) + '">' + label + ' <strong>' + esc(code) + '</strong></button>').join('');
   if (deal.results.length) $('[data-promo-box]').open = true;
+  showPromoGate();
 
   $('[data-sum=subtotal]').textContent = money(deal.subtotal);
   $('[data-sum-row=savings]').hidden = !deal.discount;
@@ -116,6 +137,20 @@ function show({ lines, store }) {
   $('[data-sum=total]').textContent = money(deal.total);
   order.href = waLink(store.whatsappNumber, bagMessage({ lines: live, deal }));
   setLater();
+}
+// Signed out, the promo box asks for sign-in instead of offering the code field.
+const gate = $('[data-promo-gate]');
+function showPromoGate() {
+  if (!gate) return;
+  const open = signedInAs(who);
+  gate.hidden = open;
+  promo.hidden = !open;
+  if (open) return;
+  const saved = codes();
+  $('[data-promo-gate-text]', gate).textContent = (authTag ? 'Sign in to apply coupon codes.' : 'Sign in to apply coupon codes. Accounts aren’t open yet, so codes can’t be used for now.') +
+    (saved.length ? ' ' + saved.join(', ') + ' will be here when you sign in.' : '');
+  const link = $('[data-promo-sign-in]', gate), here = location.pathname.slice(new URL(root || './', location.href).pathname.length).replace(/index\.html$/, '');
+  link.href = root + 'account/' + (authTag && /^(?:[a-z0-9-]+\/)*$/.test(here) && !here.startsWith('account/') ? '?back=' + encodeURIComponent(here) : '');
 }
 function setLater() {
   const contact = later.elements.contact.value.trim();
@@ -139,6 +174,7 @@ panel.addEventListener('click', e => {
 });
 promo.addEventListener('submit', async e => {
   e.preventDefault();
+  if (!signedInAs(who)) { showPromoGate(); return; }
   const button = $('button', promo), field = promo.elements.code;
   button.disabled = true;
   const problem = await addCode(field.value, asItems(current.lines));
@@ -162,3 +198,6 @@ order.addEventListener('click', () => { noteEnquiry(current.lines, current.deal.
 panel.addEventListener('close', () => { $('[data-bag-sent]').hidden = true; });
 document.addEventListener('saved', () => { syncBag(); });
 addEventListener('storage', () => { if (panel.open) renderBag(); });
+
+// A saved code may belong to a single order on this page, so find out who is signed in straight away.
+if (codes().length || $('[data-member]')) watchSignIn();
