@@ -923,16 +923,16 @@ input[aria-invalid]{border-color:var(--red)!important}
 @media (max-width:699px){
   :root{--bar:56px}
   .hero{padding:var(--s4) var(--edge) var(--s5)}
-  .hero h1{font-size:19.2vw;line-height:.84}
+  .hero h1{font-size:16vw;line-height:.86}
   .hero h1 br{display:inline}
-  .lineup{--h:min(96vw,42svh);margin-top:-6vw}
+  .lineup{--h:min(104vw,50svh);margin-top:2vw}
   .lineup .n0,.lineup .n4{display:none}
-  .lineup a{margin:0 -7vw}
+  .lineup a{margin:0 -11vw}
   .lineup .n1,.lineup .n3{--k:.8}
   .hero-row{gap:var(--s4);margin-top:var(--s3)}
   .hero-row p{font-size:var(--t-m)}
-  .hero .ctas{width:100%;gap:var(--s2)}
-  .hero .btn{flex:1 0 auto;padding:0 12px}
+  .hero .ctas{flex-direction:column;flex-wrap:nowrap;width:100%;gap:10px}
+  .hero .btn{flex:none;width:100%;padding:0 20px}
   .search-open span,.top-chat{display:none!important}
   .top-actions{gap:0}
   .review,.scales{grid-template-columns:minmax(0,1fr)}
@@ -1126,7 +1126,7 @@ input[aria-invalid]{border-color:var(--red)!important}
 @media (hover:hover){.collection-tile:hover img{transform:scale(1.03)}.collection-tile:hover h2{color:var(--gold-ink,inherit)}}
 @media (max-width:899px){.collections-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s6) var(--gutter)}}
 @media (max-width:599px){.collections-grid{grid-template-columns:1fr}}
-@media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -7vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}.skel-sport:first-child .sport-name{height:9vw}}
+@media (max-width:699px){.lineup .skel-hero.n0,.lineup .skel-hero.n4{display:none}.lineup .skel-hero{margin:0 -11vw}.lineup .skel-hero.n1,.lineup .skel-hero.n3{--k:.8}.skel-sport:first-child .sport-name{height:9vw}}
 @media (prefers-reduced-motion:reduce){.skel-photo,.skel-line,.skel-tab,.skel-shape{background-image:none}}
 
 .skel-buy-price{display:inline-block;width:5.5em;height:.8em;vertical-align:middle}
