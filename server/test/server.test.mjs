@@ -478,14 +478,16 @@ describe('WhatsApp enquiry', () => {
     const d = ingest[0].body.data;
     assert.equal(d.order_id, r.body.order_id);
     assert.equal(d.order_number, r.body.order_number);
-    assert.deepEqual([d.subtotal, d.discount_amount, d.shipping_amount, d.total_amount, d.item_count, d.currency], [3597, 100, 0, 3497, 3, 'INR']);
+    // The browser's discount_amount is not trusted: without a signed-in shopper and a checked coupon, no discount is recorded.
+    assert.deepEqual([d.subtotal, d.discount_amount, d.shipping_amount, d.total_amount, d.item_count, d.currency], [3597, 0, 0, 3597, 3, 'INR']);
+    assert.equal('coupon_code' in d, false);
     assert.deepEqual(d.items.map(i => [i.order_item_id, i.line_total]), [[d.order_id + '-1', 1199], [d.order_id + '-2', 2398]]);
     assert.deepEqual(d.items[0], { order_item_id: d.order_id + '-1', product_id: 'R99-P001', variant_id: 'R99-P001-M', product_name: 'Manchester United 26/27', sku: 'R99-1-M', size: 'M', color: 'Red', quantity: 1, unit_price: 1199, line_total: 1199 });
     assert.deepEqual([d.customer_name, d.pincode, d.notes, d.source_url, d.customer_phone, d.customer_email], ['Customer Name', '400001', 'Referral Code: ASHA10', 'https://relicz99.com/jerseys/manchester-united-26-27/', '', '']);
     assert.equal(JSON.stringify(r.body).includes(INGEST), false);
     assert.equal(logs.join(' ').includes(INGEST), false);
   });
-  test('a single jersey keeps ids the shop supplied, and a discount never exceeds the subtotal', async () => {
+  test('a single jersey keeps ids the shop supplied, and a discount the browser made up is not recorded', async () => {
     const url = await startIngest();
     start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
     const r = await post(enquiry({ order_id: 'ORD-20261226-0001', order_number: 'R99-1001', discount_amount: 5000, items: [{ order_item_id: 'ORD-20261226-0001-1', product_id: 'R99-P001', product_name: 'Manchester United 26/27', quantity: 2, unit_price: '1199' }] }));
@@ -493,7 +495,7 @@ describe('WhatsApp enquiry', () => {
     const d = ingest[0].body.data;
     assert.deepEqual([d.order_id, d.order_number, d.items[0].order_item_id], ['ORD-20261226-0001', 'R99-1001', 'ORD-20261226-0001-1']);
     assert.equal('variant_id' in d.items[0], false);
-    assert.deepEqual([d.subtotal, d.discount_amount, d.total_amount, d.item_count], [2398, 2398, 0, 2]);
+    assert.deepEqual([d.subtotal, d.discount_amount, d.total_amount, d.item_count], [2398, 0, 2398, 2]);
   });
   test('bad requests are refused with 400 and nothing is sent to EXEQRA', async () => {
     const url = await startIngest();
@@ -620,5 +622,86 @@ describe('EXEQRA addresses and collection ids', () => {
     assert.equal(r.status, 502);
     assert.match(r.body.error.detail, /Users ingest token \(401\)/);
     assert.doesNotMatch(JSON.stringify(r.body) + logs.join(), /wrong-ingest-token|test-users-ingest|test-vendor-token/);
+  });
+});
+
+describe('WhatsApp enquiry coupons', () => {
+  const INGEST = 'test-ingest-token';
+  let ingest, ingestServer, coupons, couponsFail = 0, couponCalls = 0, realFetch;
+  const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const COUPONS = [
+    { coupon_id: 'CPN-FLAT150', code: 'FLAT150', coupon_type: 'PUBLIC', discount_type: 'FLAT', discount_value: 150, min_order_amount: 999, is_active: true, description: 'Flat ₹150 off' },
+    { coupon_id: 'CPN-TEN', code: 'TENOFF', coupon_type: 'PUBLIC', discount_type: 'PERCENTAGE', discount_value: 10, max_discount_amount: 300, is_active: true },
+    { coupon_id: 'CPN-BIG', code: 'BIG5000', coupon_type: 'PUBLIC', discount_type: 'FLAT', discount_value: 200, min_order_amount: 5000, is_active: true },
+    { coupon_id: 'CPN-OLD', code: 'OLDCODE', coupon_type: 'PUBLIC', discount_type: 'FLAT', discount_value: 100, ends_at: day(-2), is_active: true },
+    { coupon_id: 'CPN-OFF', code: 'SWITCHEDOFF', coupon_type: 'PUBLIC', discount_type: 'FLAT', discount_value: 100, is_active: false }
+  ];
+  beforeEach(async () => {
+    ingest = []; coupons = COUPONS; couponsFail = 0; couponCalls = 0;
+    ingestServer = http.createServer(async (req, res) => {
+      const chunks = []; for await (const c of req) chunks.push(c);
+      ingest.push(JSON.parse(Buffer.concat(chunks).toString() || 'null'));
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}');
+    });
+    await new Promise(r => ingestServer.listen(0, '127.0.0.1', r));
+    realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://www.googleapis.com/')) return tokens.fetchKeys(input);
+      if (url.includes('/api/public/views/vw_7a7c74a0c03ab585/query')) {
+        couponCalls++;
+        if (couponsFail) return Promise.resolve(Response.json({ error: 'boom' }, { status: couponsFail }));
+        return Promise.resolve(Response.json({ collection: { slug: 'coupons' }, records: coupons.map((data, i) => ({ _id: 'c' + i, data })), page: 1, limit: 50, total: coupons.length }));
+      }
+      return realFetch(input, init);
+    };
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: 'http://127.0.0.1:' + ingestServer.address().port + '/api/ingest/workflows/wka_test' });
+  });
+  after(() => { if (ingestServer) { ingestServer.close(); ingestServer.closeAllConnections(); } });
+  const done = () => { globalThis.fetch = realFetch; if (ingestServer) { ingestServer.close(); ingestServer.closeAllConnections(); ingestServer = null; } };
+  const items = [{ product_id: 'R99-P001', product_name: 'Manchester United 26/27', size: 'M', quantity: 2, unit_price: 1199 }]; // subtotal 2398
+  const send = (token, body) => app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) }, body: JSON.stringify({ currency: 'INR', items, ...body }) }));
+
+  test('a signed-in enquiry with a valid EXEQRA coupon passes coupon_id, coupon_code, discount_amount, subtotal and total_amount', async () => {
+    try {
+      const r = await send(tokens.mint({ sub: 'uid-ravi' }), { coupon_code: 'flat150', discount_amount: 5 });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      const d = ingest[0].data;
+      assert.equal(d.firebase_uid, 'uid-ravi');
+      assert.deepEqual([d.coupon_id, d.coupon_code, d.discount_amount, d.subtotal, d.total_amount], ['CPN-FLAT150', 'FLAT150', 150, 2398, 2248]);
+      // A percentage coupon is capped by max_discount_amount, and the server works the discount out itself.
+      assert.equal((await send(tokens.mint({ sub: 'uid-ravi' }), { coupon_codes: ['TENOFF'], discount_amount: 2000 })).status, 200);
+      assert.deepEqual([ingest[1].data.coupon_id, ingest[1].data.coupon_code, ingest[1].data.discount_amount, ingest[1].data.total_amount], ['CPN-TEN', 'TENOFF', 240, 2158]);
+    } finally { done(); }
+  });
+  test('a signed-out enquiry that tries to pass a coupon gets no discount and no coupon on the order', async () => {
+    try {
+      const r = await send(null, { coupon_code: 'FLAT150', discount_amount: 150 });
+      assert.equal(r.status, 200);
+      const d = ingest[0].data;
+      assert.deepEqual([d.discount_amount, d.subtotal, d.total_amount], [0, 2398, 2398]);
+      assert.equal('coupon_code' in d, false);
+      assert.equal('coupon_id' in d, false);
+      assert.equal(couponCalls, 0);
+      // A bad token counts as signed out.
+      assert.equal((await send(tokens.mint({ sub: 'uid-ravi', exp: Math.floor(Date.now() / 1000) - 10 }), { coupon_code: 'FLAT150', discount_amount: 150 })).status, 200);
+      assert.equal(ingest[1].data.discount_amount, 0);
+    } finally { done(); }
+  });
+  test('unknown, expired, switched-off and below-minimum coupons are left off without breaking the order', async () => {
+    try {
+      for (const code of ['NOSUCHCODE', 'OLDCODE', 'SWITCHEDOFF', 'BIG5000']) {
+        const r = await send(tokens.mint({ sub: 'uid-ravi' }), { coupon_code: code, discount_amount: 200 });
+        assert.equal(r.status, 200, code);
+        const d = ingest.at(-1).data;
+        assert.deepEqual([d.discount_amount, d.total_amount], [0, 2398], code);
+        assert.equal('coupon_code' in d, false, code);
+      }
+      couponsFail = 500;
+      const r = await send(tokens.mint({ sub: 'uid-ravi' }), { coupon_code: 'FLAT150', discount_amount: 150 });
+      assert.equal(r.status, 200);
+      assert.equal(ingest.at(-1).data.discount_amount, 0);
+      assert.equal(ingest.length, 5);
+    } finally { done(); }
   });
 });

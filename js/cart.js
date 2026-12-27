@@ -1,7 +1,8 @@
 // The bag: what's in it, the codes on it, and the panel that shows it. Only ids, sizes and quantities are stored, so prices are always today's.
 import { esc, money, priceOf, waLink, bagMessage } from './shared.js';
 import { $, $$, root, catalog, load, loadList, save, photoHTML, setError, contactError } from './ui.js';
-import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode, signedInAs, SIGN_IN_TO_USE } from './coupons.js';
+import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode, signedInAs, SIGN_IN_TO_USE, moment } from './coupons.js';
+import { openDialog } from './ui.js';
 import { attribution, forget } from './attribution.js';
 import { setBadge } from './wishlist.js';
 
@@ -36,15 +37,18 @@ const when = v => typeof v === 'string' && v ? v : undefined;
 // One EXEQRA coupon record as the code rules in coupons.js expect it.
 export function exeqraCoupon(record) {
   const d = record?.data || record || {}, text = v => typeof v === 'string' ? v.trim() : '';
-  const kind = text(d.discount_type).toUpperCase();
+  const kind = text(d.discount_type).toUpperCase(), limit = Number(d.usage_limit) || 0;
   return {
+    couponId: text(d.coupon_id) || (typeof d.coupon_id === 'number' ? String(d.coupon_id) : ''),
+    description: text(d.description), couponType: text(d.coupon_type).toUpperCase(),
     code: normaliseCode(d.code), type: /PERCENT/.test(kind) ? 'percent' : 'fixed', value: Number(d.discount_value) || 0,
     ...(Number(d.min_order_amount) > 0 && { minCartValue: Number(d.min_order_amount) }),
     ...(Number(d.max_discount_amount) > 0 && { maxDiscount: Number(d.max_discount_amount) }),
     ...(when(d.starts_at) && { startsAt: d.starts_at }), ...(when(d.ends_at) && { expiresAt: d.ends_at }),
     ...(Number(d.usage_limit) > 0 && { maxUses: Number(d.usage_limit) }),
     ...((d.creator_id || /CREATOR/i.test(text(d.coupon_type))) && { creatorCode: true }),
-    stackable: d.stackable === true, enabled: d.is_active !== false
+    stackable: d.stackable === true, enabled: d.is_active !== false,
+    ...(limit > 0 && Number(d.used_count) >= limit && { usedUp: true })
   };
 }
 async function fetchCoupons() {
@@ -58,15 +62,18 @@ async function fetchCoupons() {
     const r = await fetch(couponView.url, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json', ...(couponView.token && { Authorization: 'Bearer ' + couponView.token }) }, body: JSON.stringify({ page, limit: 50 }) });
     if (!r.ok) throw new Error(r.status);
     const data = await r.json(), records = Array.isArray(data?.records) ? data.records : [];
-    all.push(...records.map(exeqraCoupon).filter(c => c.code && c.enabled));
+    all.push(...records.map(exeqraCoupon).filter(c => c.code));
     if (records.length < 50 || (Number.isFinite(data.total) && page * 50 >= data.total)) break;
   }
   return all;
 }
-export function loadCoupons() {
+export function loadCoupons({ fresh = false } = {}) {
+  if (fresh) couponPromise = undefined; // the coupons list asks EXEQRA again each time it opens
   couponPromise ||= fetchCoupons().then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
   return couponPromise;
 }
+// Coupons the "View coupons" list may show: switched on, not used up, and not a creator or private code.
+export const listableCoupon = c => c.enabled && !c.usedUp && !c.creatorCode && !/PRIVATE|HIDDEN|CREATOR/.test(c.couponType || '') && c.isPublic !== false;
 /* Who is signed in. Coupons only count for a signed-in shopper, so until Firebase says who is here, nobody is.
    When sign-in isn't set up (no #auth on the page), nobody can be signed in and coupons stay locked. */
 const authTag = document.getElementById('auth');
@@ -148,6 +155,7 @@ export function recordWhatsAppEnquiry({ items, deal, customer_name = '', custome
     const body = JSON.stringify({
       customer_name, customer_phone, customer_email, pincode, currency: 'INR',
       subtotal: deal?.subtotal ?? items.reduce((s, i) => s + i.line_total, 0), discount_amount: deal?.discount || 0, shipping_amount: 0,
+      ...(deal?.discount > 0 && deal.codes?.length && { coupon_code: deal.codes.join(',') }),
       whatsapp_message, notes: notes ?? dealNotes(deal), source_url: location.href.split('#')[0], items
     });
     const send = headers => fetch(enquiryEndpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body, keepalive: true, credentials: 'omit' }).catch(() => {});
@@ -221,6 +229,8 @@ function showPromoGate() {
   const open = signedInAs(who);
   gate.hidden = open;
   promo.hidden = !open;
+  if (couponsRow) couponsRow.hidden = !open; // "View coupons" is only for signed-in shoppers
+  if (!open && couponsDialog?.open) couponsDialog.close();
   if (open) return;
   const saved = codes();
   $('[data-promo-gate-text]', gate).textContent = (signInOpen ? 'Sign in to apply coupon codes.' : 'Sign in to apply coupon codes. Accounts aren’t open yet, so codes can’t be used for now.') +
@@ -277,7 +287,74 @@ order.addEventListener('click', () => {
   const contact = later.elements.contact.value.trim(), email = contact.includes('@');
   recordWhatsAppEnquiry({ items: current.lines.map(l => enquiryItem(l.product, l.size, l.quantity)), deal: current.deal, customer_email: email ? contact : '', customer_phone: contact && !email ? contact : '', whatsapp_message: decodeURIComponent(new URL(order.href).searchParams.get('text') || '') });
 });
-panel.addEventListener('close', () => { $('[data-bag-sent]').hidden = true; });
+/* Available coupons: a signed-in shopper can open the live public list from the bag and apply one in a tap. */
+const couponsDialog = $('#coupons'), couponsRow = $('[data-coupons-row]');
+const dayLabel = v => { const t = moment(v, true); return Number.isNaN(t) ? '' : new Date(t).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }); };
+function headline(c) {
+  if (c.type === 'percent') return c.value + '% off' + (c.maxDiscount ? ' up to ' + money(c.maxDiscount) : '');
+  return money(c.value) + ' off';
+}
+function couponCard(c, items) {
+  const applied = codes().includes(c.code) && Boolean(current?.deal.codes.includes(c.code));
+  const r = evaluateCoupon(c, items, Date.now(), who);
+  const terms = [c.description, c.minCartValue ? 'Minimum order ' + money(c.minCartValue) : '', c.expiresAt && dayLabel(c.expiresAt) ? 'Valid till ' + dayLabel(c.expiresAt) : ''].filter(Boolean);
+  const action = applied ? '<span class="coupon-applied">Applied</span>'
+    : r.ok ? '<button type="button" class="btn coupon-apply" data-coupon-apply="' + esc(c.code) + '">Apply<span class="sr"> ' + esc(c.code) + '</span></button>'
+    : '<span class="coupon-note">' + esc(r.message) + '</span>';
+  return '<li class="coupon-card' + (applied ? ' is-applied' : r.ok ? '' : ' is-off') + '" data-coupon="' + esc(c.code) + '"><div class="coupon-top"><span class="coupon-code">' + esc(c.code) + '</span><strong class="coupon-off">' + esc(headline(c)) + '</strong></div>' +
+    (terms.length ? '<p class="coupon-terms">' + terms.map(esc).join(' · ') + '</p>' : '') + '<div class="coupon-do">' + action + '</div></li>';
+}
+function couponsState(html) {
+  const box = $('[data-coupons-state]', couponsDialog);
+  box.innerHTML = html; box.hidden = !html;
+}
+async function showCoupons() {
+  if (!couponsDialog || !signedInAs(who)) return;
+  const listEl = $('[data-coupon-list]', couponsDialog), status = $('[data-coupons-status]', couponsDialog);
+  listEl.innerHTML = ''; couponsState('');
+  status.textContent = 'Loading coupons…';
+  couponsDialog.setAttribute('aria-busy', 'true');
+  try {
+    const all = await loadCoupons({ fresh: true });
+    if (!signedInAs(who)) { couponsDialog.close(); return; }
+    const now = Date.now();
+    const live = all.filter(c => listableCoupon(c) && !(c.startsAt && now < moment(c.startsAt)) && !(c.expiresAt && now > moment(c.expiresAt, true)));
+    const items = asItems(current?.lines || []);
+    status.textContent = '';
+    if (!live.length) couponsState('<p class="coupons-state-title">No public coupons right now</p><p>No public coupons are live right now — if you have a code, enter it above.</p>');
+    else listEl.innerHTML = live.map(c => couponCard(c, items)).join('');
+  } catch {
+    status.textContent = '';
+    couponsState('<p class="coupons-state-title">Coupons couldn’t load</p><p>Check your connection and try again. You can still enter a code above.</p><button type="button" class="btn btn-line" data-coupons-retry>Retry</button>');
+  } finally { couponsDialog.removeAttribute('aria-busy'); }
+}
+$('[data-coupons-open]')?.addEventListener('click', async () => {
+  await watchSignIn();
+  if (!signedInAs(who) || !couponsDialog) return showPromoGate();
+  openDialog(couponsDialog);
+  showCoupons();
+});
+couponsDialog?.addEventListener('click', async e => {
+  if (e.target.closest('[data-coupons-retry]')) return showCoupons();
+  const b = e.target.closest('[data-coupon-apply]');
+  if (!b) return;
+  if (!signedInAs(who)) { couponsDialog.close(); return showPromoGate(); }
+  b.disabled = true;
+  const code = b.dataset.couponApply;
+  // One coupon at a time: a new one replaces the code already on the bag.
+  const before = codes();
+  save('codes', []);
+  const problem = await addCode(code, asItems(current?.lines || []));
+  if (problem) { save('codes', before); b.disabled = false; $('[data-coupons-status]', couponsDialog).textContent = problem; return; }
+  await renderBag();
+  couponsDialog.close();
+  $('[data-promo-box]').open = true;
+  ($('[data-code-remove="' + CSS.escape(code) + '"]') || promo.elements.code).focus();
+  announce(code + ' applied. Total ' + money(current.deal.total));
+});
+couponsDialog?.addEventListener('close', () => { if (panel.open) $('[data-coupons-open]')?.focus(); });
+
+panel.addEventListener('close', () => { $('[data-bag-sent]').hidden = true; if (couponsDialog?.open) couponsDialog.close(); });
 document.addEventListener('saved', () => { syncBag(); });
 addEventListener('storage', () => { if (panel.open) renderBag(); });
 

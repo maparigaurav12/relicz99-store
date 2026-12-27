@@ -16,6 +16,7 @@ export function evaluateCoupon(coupon, items, now = Date.now(), who) {
   const code = coupon?.code || '', no = (message, eligibleSubtotal = 0) => ({ ok: false, code, discount: 0, eligibleSubtotal, message, note: '' });
   if (!signedInAs(who)) return no(SIGN_IN_TO_USE);
   if (!coupon || !coupon.enabled) return no('We don’t recognise that code.');
+  if (coupon.usedUp) return no(code + ' has been fully used.');
   if (coupon.startsAt && now < moment(coupon.startsAt)) return no(code + ' isn’t active yet.');
   if (coupon.expiresAt && now > moment(coupon.expiresAt, true)) return no(code + ' has expired.');
   const eligible = items.filter(i => (!coupon.categories?.length || coupon.categories.includes(i.category)) && (!coupon.productIds?.length || coupon.productIds.includes(i.id)));

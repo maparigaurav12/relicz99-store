@@ -52,6 +52,7 @@ export async function list({ db, auth }) {
     total_amount: number(o.data.total_amount),
     currency: text(o.data.currency) || 'INR',
     ...(text(o.data.coupon_code) && { coupon_code: text(o.data.coupon_code) }),
+    ...(number(o.data.discount_amount) > 0 && { discount_amount: number(o.data.discount_amount) }),
     items: o.items.map(i => {
       const p = byId.get(text(i.product_id)), quantity = number(i.quantity) || 1, unit = number(i.unit_price);
       const line = number(i.line_total) ?? (unit === undefined ? undefined : unit * quantity);
