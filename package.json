@@ -3,12 +3,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node tools/images.mjs && node tools/build.mjs",
-    "pages": "node tools/build.mjs",
-    "images": "node tools/images.mjs",
-    "start": "node tools/serve.mjs"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --import tsx --test tests/**/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "firebase": "^11.6.0",
+    "next": "^15.1.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "sharp": "^0.34.0"
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
   }
 }

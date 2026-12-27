@@ -1,3 +1,8 @@
 node_modules/
+.next/
+.vercel/
 .DS_Store
+.env
+.env*.local
+tsconfig.tsbuildinfo
 server/.env
