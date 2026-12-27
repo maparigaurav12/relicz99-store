@@ -5,6 +5,7 @@ import { applyCoupons, evaluateCoupon, stackError, normaliseCode, isCode, signed
 import { openDialog } from './ui.js';
 import { attribution, forget } from './attribution.js';
 import { setBadge } from './wishlist.js';
+import * as analytics from './analytics.js';
 
 const MAX_LINES = 20; // keeps the WhatsApp link short enough to open
 const MAX_QUANTITY = 10;
@@ -188,6 +189,20 @@ export async function bagLines() {
 export const exeqraId = p => p.productId || 'R99-P' + String(p.id).padStart(3, '0');
 export const asItems = lines => lines.map(l => ({ id: l.id, productId: exeqraId(l.product), slug: l.product.slug || (l.product.path || '').split('/').at(-2) || '', name: l.product.name, category: l.product.category, price: priceOf(l.product, l.size), quantity: l.quantity }));
 
+/* Google Analytics: bag changes and coupons */
+const lineItem = l => ({ product: l.product, size: l.size, quantity: l.quantity, price: priceOf(l.product, l.size) });
+function trackLineChange(was, removed) {
+  if (!was?.product) return;
+  const before = was.quantity, after = removed ? 0 : bag().find(l => keyOf(l) === keyOf(was))?.quantity || 0;
+  if (after > before) analytics.addToCart(was.product, was.size, after - before, priceOf(was.product, was.size));
+  else if (after < before) analytics.removeFromCart(was.product, was.size, before - after, priceOf(was.product, was.size));
+}
+// A coupon counts as applied only when the bag's deal actually uses it.
+function trackCoupon(code) {
+  const deal = current?.deal, used = deal?.results?.find(r => r.code === code && r.ok);
+  if (used) analytics.applyCoupon(code, { discount: used.discount ?? deal.discount, value: deal.total });
+}
+
 /* Panel */
 const panel = $('#cart'), list = $('[data-bag-lines]'), foot = $('[data-bag-foot]'), extras = $('[data-bag-extras]'), order = $('[data-bag-order]'), promo = $('[data-promo]'), later = $('[data-later]');
 let current = null; // what the panel shows now
@@ -260,7 +275,9 @@ panel.addEventListener('click', e => {
   const row = e.target.closest('[data-line]'), step = e.target.closest('[data-bag-step]'), remove = e.target.closest('[data-bag-remove]'), code = e.target.closest('[data-code-remove]'), from = e.target.closest('[data-forget]');
   if (step || remove) {
     const key = row.dataset.line, at = $$('[data-line]', list).indexOf(row);
+    const was = (current?.lines || []).find(l => keyOf(l) === key);
     save('bag', remove ? bag().filter(l => keyOf(l) !== key) : bag().map(l => keyOf(l) === key ? { ...l, quantity: Math.min(MAX_QUANTITY, Math.max(1, l.quantity + Number(step.dataset.bagStep))) } : l));
+    trackLineChange(was, remove);
     renderBag().then(() => {
       const rows = $$('[data-line]', list), now = remove ? rows[at] || rows.at(-1) : rows[at];
       ((step && ($('[data-bag-step="' + step.dataset.bagStep + '"]:not(:disabled)', now) || $('[data-bag-step]:not(:disabled)', now))) || (now && $('[data-bag-remove]', now)) || $('[data-close]', panel)).focus();
@@ -269,7 +286,7 @@ panel.addEventListener('click', e => {
   }
   if (code) { save('codes', codes().filter(c => c !== code.dataset.codeRemove)); renderBag().then(() => { promo.elements.code.focus(); announce('Code removed.'); }); }
   if (from) { forget(from.dataset.forget); renderBag().then(() => { $('summary', panel).focus(); announce('Code removed.'); }); }
-  if (e.target.closest('[data-bag-clear]')) { save('bag', []); save('codes', []); renderBag().then(() => $('[data-close]', panel).focus()); }
+  if (e.target.closest('[data-bag-clear]')) { analytics.cartChange('remove_from_cart', (current?.lines || []).map(lineItem)); save('bag', []); save('codes', []); renderBag().then(() => $('[data-close]', panel).focus()); }
 });
 promo.addEventListener('submit', async e => {
   e.preventDefault();
@@ -280,8 +297,10 @@ promo.addEventListener('submit', async e => {
   button.disabled = false;
   setError(promo, 'code', problem);
   if (problem) return field.focus();
+  const applied = normaliseCode(field.value);
   field.value = '';
   await renderBag();
+  trackCoupon(applied);
   $('[data-codes]').scrollIntoView({ block: 'nearest' });
   announce('Code added. Total ' + money(current.deal.total));
 });
@@ -295,6 +314,7 @@ $('[data-later-send]').addEventListener('click', e => {
 });
 order.addEventListener('click', () => {
   noteEnquiry(current.lines, current.deal.total);
+  if (current?.lines.length) analytics.checkoutEnquiry({ lines: current.lines.map(lineItem), deal: current.deal, source: 'bag' });
   $('[data-bag-sent]').hidden = false;
   if (!current?.lines.length) return;
   const contact = later.elements.contact.value.trim(), email = contact.includes('@');
@@ -372,6 +392,7 @@ couponsDialog?.addEventListener('click', async e => {
   const problem = await addCode(code, asItems(current?.lines || []));
   if (problem) { save('codes', before); b.disabled = false; $('[data-coupons-status]', couponsDialog).textContent = problem; return; }
   await renderBag();
+  trackCoupon(code);
   couponsDialog.close();
   $('[data-promo-box]').open = true;
   ($('[data-code-remove="' + CSS.escape(code) + '"]') || promo.elements.code).focus();

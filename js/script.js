@@ -1,8 +1,9 @@
 import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
 import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML, photoHTML } from './ui.js';
 import { capture } from './attribution.js';
-import { addToBag, addLinkCode, codes, dealFor, enquiryItem, loadCoupons, noteEnquiry, recordWhatsAppEnquiry, renderBag, syncBag } from './cart.js';
+import { addToBag, addLinkCode, bag, codes, dealFor, enquiryItem, loadCoupons, noteEnquiry, recordWhatsAppEnquiry, renderBag, syncBag } from './cart.js';
 import { noteViewed, renderSaved, syncSaved, viewed } from './wishlist.js';
+import * as analytics from './analytics.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)');
 
@@ -115,6 +116,7 @@ async function renderSearch() {
   status.textContent = found.length ? found.length + (found.length === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
 }
 input.addEventListener('input', renderSearch);
+input.form?.addEventListener('submit', () => analytics.search(input.value)); // Enter searches the catalogue at jerseys/?q=
 $('#search').addEventListener('keydown', e => {
   if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
   const stops = [input, ...$$('a', results)], i = stops.indexOf(document.activeElement);
@@ -124,6 +126,24 @@ $('#search').addEventListener('keydown', e => {
 document.addEventListener('keydown', e => {
   if (e.key === '/' && !e.target.matches('input,textarea,select') && !$('dialog[open]')) { e.preventDefault(); openDialog($('#search')); startSearch(); }
 });
+
+const bagQuantity = (id, size) => bag().find(l => l.id === id && l.size === size)?.quantity || 0;
+
+// view_item, once the live EXEQRA price has replaced the placeholder (or straight away when the shop isn't connected to EXEQRA).
+function trackView(product) {
+  // The price the shopper sees (the default size's live price), falling back to the product price.
+  const send = () => {
+    if (product.priceUnavailable) return;
+    const shown = Number(($('.buy-price .price')?.childNodes[0]?.textContent || '').replace(/[^\d.]/g, ''));
+    analytics.viewItem(shown > 0 ? { ...product, price: shown } : product);
+  };
+  const price = $('.buy-price');
+  if (!product.awaitingLive || !price || price.getAttribute('aria-busy') !== 'true') return send();
+  const done = () => { mo.disconnect(); clearTimeout(timer); send(); };
+  const mo = new MutationObserver(() => { if (!product.awaitingLive) done(); });
+  const timer = setTimeout(done, 15000);
+  mo.observe(price, { attributes: true, childList: true, subtree: true });
+}
 
 /* Order form */
 function readOrder(form, product, store) {
@@ -176,13 +196,15 @@ export function bindOrder(form, product, store) {
   };
   $('[data-add]', form).addEventListener('click', () => {
     if (!check(['size', 'quantity'])) return;
-    const { order } = update(), problem = addToBag({ id: product.id, size: order.size, quantity: order.quantity }, store.maxQuantity);
+    const { order } = update(), had = bagQuantity(product.id, order.size), problem = addToBag({ id: product.id, size: order.size, quantity: order.quantity }, store.maxQuantity);
+    analytics.addToCart(product, order.size, bagQuantity(product.id, order.size) - had, priceOf(product, order.size));
     $('[data-added]', form).innerHTML = '<p>' + esc(problem || 'Added to your bag: size ' + order.size + (order.quantity > 1 ? ', ' + order.quantity + ' jerseys' : '') + '.') + '</p><button type="button" class="link" data-open="cart">View bag</button>';
   });
   button.addEventListener('click', e => {
     if (!check(['size', 'quantity', 'pincode'])) return e.preventDefault();
     const { order } = update();
     noteEnquiry([{ id: product.id, size: order.size, quantity: order.quantity }], order.deal.total);
+    analytics.checkoutEnquiry({ lines: [{ product, size: order.size, quantity: order.quantity, price: priceOf(product, order.size) }], deal: order.deal, source: 'product' });
     recordWhatsAppEnquiry({ items: [enquiryItem(product, order.size, order.quantity)], deal: order.deal, customer_name: order.name, pincode: order.pincode, whatsapp_message: decodeURIComponent(new URL(button.href).searchParams.get('text') || '') });
     $('[data-sent-link]', form).href = button.href;
     sent.hidden = false;
@@ -214,6 +236,7 @@ if (page) {
   bindNotify($('.buy [data-notify]'), page.product, page.store);
   const others = viewed().filter(id => id !== page.product.id);
   noteViewed(page.product.id);
+  trackView(page.product);
   if (others.length) catalog().then(({ products }) => {
     const items = others.map(id => products.find(p => p.id === id)).filter(Boolean).slice(0, 4), box = $('[data-recent]');
     if (!items.length) return;

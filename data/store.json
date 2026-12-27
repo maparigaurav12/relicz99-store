@@ -129,5 +129,8 @@
       "projectId": "",
       "appId": ""
     }
+  },
+  "analytics": {
+    "ga4MeasurementId": "G-LD9JK6QHVY"
   }
 }

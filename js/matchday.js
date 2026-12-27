@@ -3,6 +3,7 @@
 // Jerseys, prices, photos and stock come from the live EXEQRA catalogue, and only jerseys with a size in stock are shown.
 import { esc, money, priceOf } from './shared.js';
 import { $, $$, root, catalog } from './ui.js';
+import * as analytics from './analytics.js';
 
 const REDUCED = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -206,9 +207,19 @@ if (page) {
     target.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' });
     target.focus({ preventScroll: true });
   });
+  page.addEventListener('click', e => { // a Matchday jersey opened from its card
+    const a = e.target.closest('a.md-jersey');
+    if (!a) return;
+    const card = a.closest('[data-campaign]'), side = a.closest('[data-md-side]');
+    const id = a.dataset.mdJersey, product = products.find(p => exeqraId(p) === id) || { productId: id, name: $('.md-jersey-name', a)?.textContent || '' };
+    const sizes = product.sizes || [];
+    analytics.selectPromotion({ campaignId: card?.dataset.campaign, matchTitle: card ? $('h3.sr', card)?.textContent : '', team: side ? $('.md-side-team h3', side)?.textContent : '', product: { ...product, price: priceOf(product, sizes.includes('M') || !sizes.length ? 'M' : sizes[0]) } }); // the size M price the card shows
+  });
   page.addEventListener('click', async e => {
     const b = e.target.closest('[data-md-copy]');
     if (!b) return;
+    const card = b.closest('[data-campaign]');
+    analytics.matchdayCouponCopy(b.dataset.mdCopy, { campaignId: card?.dataset.campaign, matchTitle: card ? $('h3.sr', card)?.textContent : '' });
     try { await navigator.clipboard.writeText(b.dataset.mdCopy); b.firstChild.textContent = 'Copied'; } catch { b.firstChild.textContent = 'Copy failed'; }
     setTimeout(() => { b.firstChild.textContent = 'Copy'; }, 1800);
   });
@@ -241,7 +252,7 @@ async function showProductOffer() {
     if (shown > 0) price = shown; // the price the shopper sees, after any size change
     const pct = c.discount_percentage || 15, off = offerPrice(price, pct);
     const side = (c.home_product_ids || []).map(x => String(x).toUpperCase()).includes(id) ? c.home_team : (c.away_product_ids || []).map(x => String(x).toUpperCase()).includes(id) ? c.away_team : '';
-    const html = '<aside class="md-pdp" data-md-pdp aria-label="Matchday offer"><p class="md-pdp-kicker"><span class="md-badge md-badge-active">Active</span> ' + pct + '% Matchday Offer</p>' +
+    const html = '<aside class="md-pdp" data-md-pdp data-campaign="' + esc(c.campaign_id) + '" aria-label="Matchday offer"><p class="md-pdp-kicker"><span class="md-badge md-badge-active">Active</span> ' + pct + '% Matchday Offer</p>' +
       '<p class="md-pdp-match">' + esc(c.match_title) + (side ? ' · ' + esc(side) : '') + '</p>' +
       '<p class="md-pdp-price"><strong>' + money(off) + '</strong> <s>' + money(price) + '</s> <span>with the matchday code</span></p>' +
       (c.coupon_code ? '<p class="md-code"><span>Code</span> <strong>' + esc(c.coupon_code) + '</strong> <button type="button" class="md-copy" data-md-pdp-copy="' + esc(c.coupon_code) + '">Copy<span class="sr"> code ' + esc(c.coupon_code) + '</span></button></p>' : '') +
@@ -259,6 +270,8 @@ async function showProductOffer() {
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-md-pdp-copy]');
     if (!b) return;
+    const box = b.closest('[data-md-pdp]');
+    analytics.matchdayCouponCopy(b.dataset.mdPdpCopy, { campaignId: box?.dataset.campaign, matchTitle: box ? $('.md-pdp-match', box)?.textContent.split(' · ')[0] : '' });
     try { await navigator.clipboard.writeText(b.dataset.mdPdpCopy); b.firstChild.textContent = 'Copied'; } catch { b.firstChild.textContent = 'Copy failed'; }
     setTimeout(() => { b.firstChild.textContent = 'Copy'; }, 1800);
   });
