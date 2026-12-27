@@ -165,6 +165,41 @@ function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length 
     bagDrawer(root) + couponsDialog() + savedDrawer(root) + sizeGuide() + versionsDialog() + '<dialog id="quick" class="quick-view" aria-labelledby="quick-title"><div data-quick-body></div>' + closeBtn('Close quick order') + '</dialog>\n</body>\n</html>\n';
 }
 
+/* Admin console. Add a feature by putting one row in ADMIN_NAV, then writing its page with adminShell({ section }).
+   href is from the site root, such as 'admin/' or 'admin/orders/'. */
+const ADMIN_NAV = [
+  ['campaigns', 'admin/', 'Campaigns']
+];
+function adminShell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length - 1), title, description, main, script = 'admin', section = '' }) {
+  const canonical = site + pagePath;
+  const nav = ADMIN_NAV.map(([id, href, label]) => '<a href="' + root + href + '"' + (section === id ? ' aria-current="page"' : '') + '>' + esc(label) + '</a>').join('');
+  return '<!DOCTYPE html>\n<html lang="en-IN" data-root="' + root + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + ga4Tag +
+    '<title>' + esc(title) + '</title>\n<meta name="description" content="' + esc(description) + '">\n' +
+    '<meta name="robots" content="noindex, nofollow">\n' +
+    '<meta property="og:site_name" content="' + esc(store.brandName) + '">\n<meta property="og:type" content="website">\n<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(description) + '">\n<meta property="og:url" content="' + canonical + '">\n<meta property="og:image" content="' + site + 'assets/share.jpg">\n<meta property="og:locale" content="en_IN">\n<meta name="twitter:card" content="summary_large_image">\n' +
+    '<meta name="theme-color" content="#100f0d">\n<link rel="icon" href="' + root + 'assets/icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="' + root + 'assets/icon-180.png">\n' +
+    '<link rel="preload" href="' + root + 'assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>\n' +
+    '<link rel="stylesheet" href="' + root + version('css/style.css') + '">\n<script type="importmap">' + JSON.stringify({ imports: Object.fromEntries([...SCRIPTS, ...LIVE_SCRIPTS, ...AUTH_SCRIPTS].map(n => [(root || './') + 'js/' + n + '.js', (root || './') + version('js/' + n + '.js')])) }) + '<\/script>\n' + '<script type="application/json" id="store">' + JSON.stringify(storeConfig).replace(/</g, '\\u003c') + '<\/script>\n' + (exeqra ? '<script type="application/json" id="exeqra">' + JSON.stringify(exeqra).replace(/</g, '\\u003c') + '<\/script>\n<link rel="preconnect" href="' + esc(new URL(exeqra.baseUrl).origin) + '" crossorigin>\n' : '') + '<script type="application/json" id="auth">' + JSON.stringify(auth || { runtime: true }).replace(/</g, '\\u003c') + '<\/script>\n' +
+    (script ? '<script type="module" src="' + root + version('js/' + script + '.js') + '"><\/script>\n' : '') +
+    '</head>\n<body class="admin">\n<a class="skip" href="#main">Skip to content</a>\n' +
+    '<div class="adm-app" data-admin>\n' +
+    '<aside class="adm-side" id="adm-side" data-admin-side>\n' +
+      '<div class="adm-side-brand"><a class="brand" href="' + root + 'admin/" aria-label="' + esc(store.brandName) + ' admin">RELICZ<span>99</span></a><p>Admin</p></div>\n' +
+      '<nav class="adm-nav" aria-label="Admin">' + nav + '</nav>\n' +
+      '<div class="adm-side-foot">' +
+        '<p class="adm-as" data-admin-session hidden>Signed in as <strong data-admin-as></strong></p>' +
+        '<button type="button" class="hub-signout" data-sign-out data-admin-session hidden>Sign out</button>' +
+        '<a class="adm-shop" href="' + (root || './') + '">View shop</a>' +
+      '</div>\n' +
+    '</aside>\n' +
+    '<div class="adm-frame">\n' +
+      '<header class="adm-bar"><button type="button" class="icon" data-admin-nav aria-controls="adm-side" aria-expanded="false" aria-label="Open admin menu">' + icon.menu + '</button><a class="brand" href="' + root + 'admin/">RELICZ<span>99</span></a><span>Admin</span></header>\n' +
+      '<main id="main">\n' + main + '\n</main>\n' +
+    '</div>\n' +
+    '<button type="button" class="adm-scrim" data-admin-nav-close hidden aria-label="Close admin menu"></button>\n' +
+    '</div>\n</body>\n</html>\n';
+}
+
 /* Bag and saved jerseys: js/cart.js and js/wishlist.js fill these in */
 const drawerHead = (id, title, count = '') => '<div class="drawer-head"><h2 id="' + id + '-title">' + title + count + '</h2>' + closeBtn('Close ' + title.toLowerCase()) + '</div>';
 const bagDrawer = root => '<dialog id="cart" class="sheet drawer" aria-labelledby="cart-title">' + drawerHead('cart', 'Your bag', ' <span class="picked" data-bag-count></span>') +
@@ -396,7 +431,7 @@ for (const p of products) {
 
 /* Admin: Matchday Campaigns ------------------------------------------------ */
 { // Private console for admins (Users.role === 'admin'). Not indexed, not in the sitemap, not linked from the navigation.
-  const signin = '<div class="signin hub-signin adm-signin" data-admin-state="out" hidden><div class="signin-why"><p class="hub-kicker">Relicz99 admin</p><h1 class="big" tabindex="-1">Sign in to admin</h1><p>Matchday Campaigns are managed here. Sign in with an admin account to continue.</p><p role="status" data-say="out"></p></div>' +
+  const signin = '<div class="signin hub-signin adm-signin" data-admin-state="out" hidden><div class="signin-why"><p class="hub-kicker">Relicz99 admin</p><h1 class="big" tabindex="-1">Sign in to admin</h1><p>Sign in with an admin account to continue.</p><p role="status" data-say="out"></p></div>' +
     '<div class="signin-ways hub-card"><h2 class="hub-card-title">Welcome</h2><button type="button" class="btn btn-line btn-full" data-google>' + googleMark + '<span data-label>Continue with Google</span></button><p class="error" role="alert" data-say="google"></p>' +
     '<div class="pick-tabs" role="group" aria-label="Or sign in with"><button type="button" data-way="email" aria-pressed="true">Email link</button><button type="button" data-way="phone" aria-pressed="false">Phone</button></div>' +
     '<div data-way-panel="email"><form data-email-form novalidate><p data-email-help>We’ll email you a link that signs you in. No password needed.</p>' + field('adm-email', 'email', 'Email', 'type="email" autocomplete="email" inputmode="email" maxlength="254"') + '<button class="btn btn-gold btn-full">Email me a link</button></form>' +
@@ -404,13 +439,13 @@ for (const p of products) {
     '<div data-way-panel="phone" hidden><form data-phone-form novalidate><p>We’ll text you a 6-digit code. Your operator’s SMS charges may apply.</p>' + field('adm-phone', 'phone', 'Mobile number', 'type="tel" autocomplete="tel" maxlength="20"', { before: plus91 }) + '<button class="btn btn-gold btn-full">Text me a code</button></form>' +
       '<form data-code-form novalidate hidden><p>Enter the code we sent to <strong data-code-to></strong>.</p>' + field('adm-sms-code', 'code', '6-digit code', 'type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7"') + '<p class="error" role="alert" data-say="code"></p><button class="btn btn-gold btn-full">Sign in</button><div class="signin-more"><button type="button" class="link" data-code-again>Send again</button><button type="button" class="link" data-code-back>Use another number</button></div></form><div data-robot-check></div></div>' +
     '<p class="fine">Sign-in is run by Google’s Firebase. <a href="../help/#privacy">How we use your details</a></p></div></div>';
-  const main = '<div class="adm" data-admin>' +
+  const main = '<div class="adm">' +
     '<div class="adm-wait" data-admin-state="loading"><p role="status">Checking your access…</p><noscript><p>Turn on JavaScript to use the admin console.</p></noscript></div>' +
     signin +
     '<section class="adm-denied" data-admin-state="denied" hidden><p class="hub-kicker">Relicz99 admin</p><h1 class="big" tabindex="-1">Admin access required</h1><p>You’re signed in as <strong data-denied-as></strong>, but this account isn’t an admin. Ask the store owner if you need access.</p><div class="ctas"><a class="btn" href="../">Back to the shop</a><button type="button" class="btn btn-line" data-sign-out>Sign out</button></div></section>' +
     '<section class="adm-error" data-admin-state="error" hidden><h1 class="big">The admin console couldn’t load</h1><p class="error" role="alert" data-load-error></p><button type="button" class="btn btn-line" data-admin-retry>Try again</button></section>' +
     '<section class="adm-console" data-admin-state="in" hidden aria-labelledby="adm-title">' +
-      '<header class="adm-head"><div><p class="hub-kicker">Relicz99 admin</p><h1 class="big" id="adm-title" tabindex="-1">Matchday Campaigns</h1><p class="adm-as">Signed in as <strong data-admin-as></strong></p></div><div class="adm-head-do"><button type="button" class="btn btn-gold" data-new-campaign>+ New Campaign</button><button type="button" class="hub-signout" data-sign-out>Sign out</button></div></header>' +
+      '<header class="adm-head"><div><h1 class="big" id="adm-title" tabindex="-1">Matchday Campaigns</h1></div><div class="adm-head-do"><button type="button" class="btn btn-gold" data-new-campaign>+ New Campaign</button></div></header>' +
       '<p class="adm-banner" role="alert" data-write-banner hidden></p><p class="adm-flash" role="status" data-flash hidden></p>' +
       '<div class="adm-tools"><label class="adm-search">Search<input type="search" data-admin-search placeholder="Match, team, competition or coupon" autocomplete="off"></label>' +
         '<div class="adm-filters" role="group" aria-label="Filter by status" data-admin-filters>' + ['ALL', 'ACTIVE', 'UPCOMING', 'CLOSED', 'CANCELLED'].map((s, i) => '<button type="button" data-status-filter="' + s + '" aria-pressed="' + (i === 0) + '">' + (s === 'ALL' ? 'All' : s[0] + s.slice(1).toLowerCase()) + ' <span data-count="' + s + '"></span></button>').join('') + '</div></div>' +
@@ -449,7 +484,7 @@ for (const p of products) {
       '<div class="adm-form-foot"><button type="button" class="btn btn-line" data-drawer-close>Cancel</button><button class="btn btn-gold" data-save><span data-label>Save campaign</span></button></div>' +
     '</form></dialog>' +
   '</div>';
-  add('admin/', shell({ path: 'admin/', script: 'admin', noindex: 'nofollow', title: 'Admin: Matchday Campaigns | ' + store.brandName, description: 'Relicz99 admin.', main }), false);
+  add('admin/', adminShell({ path: 'admin/', section: 'campaigns', title: 'Admin: Matchday Campaigns | ' + store.brandName, description: 'Relicz99 admin.', main }), false);
 }
 
 /* Account --------------------------------------------------------------- */

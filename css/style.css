@@ -1475,18 +1475,37 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
 }
 
 
-/* Admin: Matchday Campaigns (/admin/) ------------------------------------- */
-.adm{max-width:1320px;margin:0 auto;padding:var(--s6) var(--s4) var(--s8)}
+/* Admin console (/admin/) ------------------------------------------------ */
+html:has(body.admin){scroll-padding-top:20px;background:var(--ink)}
+body.admin{min-height:100dvh;background:var(--ivory)}
+.adm-app{display:grid;grid-template-columns:240px minmax(0,1fr);min-height:100dvh}
+.adm-side{position:sticky;top:0;display:flex;flex-direction:column;gap:var(--s5);height:100dvh;padding:var(--s5) var(--s4);background:var(--ink);color:var(--ivory)}
+.adm-side-brand{display:grid;gap:6px}
+.adm-side-brand p,.adm-bar span{margin:0;font-size:var(--t-xs);font-weight:750;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
+.adm-nav{display:grid;gap:2px}
+.adm-nav a{display:flex;align-items:center;min-height:var(--tap);padding:0 12px;color:var(--soft);font-weight:650}
+.adm-nav a[aria-current=page]{background:var(--coal);color:var(--gold)}
+.adm-side-foot{display:grid;gap:var(--s2);margin-top:auto;padding-top:var(--s4);border-top:1px solid #3a372f}
+.adm-side .adm-as{color:var(--soft);font-size:var(--t-s);overflow-wrap:anywhere}
+.adm-side .hub-signout{justify-self:start;color:var(--soft)}
+.adm-shop{color:var(--ivory);font-size:var(--t-s);font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.adm-bar,.adm-scrim{display:none}
+.adm-frame{min-width:0}
+.adm{max-width:1320px;margin:0 auto;padding:var(--s6) var(--s5) var(--s8)}
 .adm-wait{padding:var(--s8) 0;color:var(--muted)}
 .adm-signin{margin-top:var(--s4)}
 .adm-denied,.adm-error{max-width:60ch;padding:var(--s7) 0}
 .adm-denied p,.adm-error p{margin:var(--s3) 0 var(--s5)}
 .adm-head{display:flex;flex-wrap:wrap;gap:var(--s4);justify-content:space-between;align-items:flex-end;padding-bottom:var(--s5);border-bottom:1px solid var(--stone)}
+.adm h1.big{font-size:clamp(1.75rem,1.2rem + 1.6vw,2.75rem)}
 .adm-head h1{margin:.1em 0}
 .adm-as{color:var(--muted);font-size:var(--t-s)}
 .adm-head-do{display:flex;gap:var(--s3);align-items:center}
 .adm .hub-signout{color:var(--ink)}
 .adm-denied .hub-signout,.adm-error .hub-signout{color:var(--ink)}
+@media (hover:hover){
+  .adm-nav a:hover,.adm-shop:hover{color:var(--gold)}
+}
 .adm-banner{overflow-wrap:anywhere;margin:var(--s4) 0 0;padding:var(--s3) var(--s4);border:1px solid var(--gold);background:#fbf4e3;color:var(--gold-deep)}
 .adm-flash{margin:var(--s4) 0 0;padding:var(--s3) var(--s4);background:var(--ink);color:var(--ivory)}
 .adm-tools{display:flex;flex-wrap:wrap;gap:var(--s4);align-items:flex-end;justify-content:space-between;margin:var(--s5) 0 var(--s4)}
@@ -1545,6 +1564,16 @@ td[data-label="Offer window (IST)"] .adm-sub,td[data-label="Home jerseys"]>.adm-
 .adm-product-text{display:grid;min-width:0}
 .adm-product input{width:18px;height:18px;accent-color:var(--gold-deep)}
 @media (max-width:999px){
+  .adm-app{grid-template-columns:1fr}
+  .adm-side{position:fixed;left:0;top:0;z-index:30;width:min(280px,86vw);transform:translateX(-105%);transition:transform .28s var(--ease)}
+  html.adm-nav-open .adm-side{transform:none}
+  html.adm-nav-open{overflow:hidden}
+  .adm-bar{display:flex;align-items:center;gap:var(--s3);position:sticky;top:0;z-index:20;height:var(--bar);padding:0 var(--s3);background:var(--ink);color:var(--ivory)}
+  .adm-bar .brand{font-size:1.15rem}
+  .adm-bar .icon{color:var(--ivory)}
+  .adm-scrim{display:block;position:fixed;inset:0;z-index:25;border:0;background:rgba(16,15,13,.55)}
+  html:not(.adm-nav-open) .adm-scrim{display:none}
+  .adm{padding:var(--s5) var(--s4) var(--s8)}
   .adm-list{overflow-x:clip}
   .adm-table,.adm-table tbody,.adm-table tr,.adm-table td{display:block}
   .adm-table thead{display:none}
@@ -1557,7 +1586,7 @@ td[data-label="Offer window (IST)"] .adm-sub,td[data-label="Home jerseys"]>.adm-
 @media (max-width:699px){
   .adm{padding:var(--s5) var(--s3) var(--s7)}
   .adm-grid,.adm-pickers{grid-template-columns:1fr}
-  .adm-head-do{width:100%;justify-content:space-between}
+  .adm-head-do{width:100%}
   .adm-drawer{width:100vw}
   .adm-form-body{padding:var(--s3)}
   .adm-form-foot{padding:var(--s3)}

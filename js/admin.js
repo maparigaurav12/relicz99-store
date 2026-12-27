@@ -6,8 +6,18 @@ import { $, $$, root } from './ui.js';
 import { api, authEnabled, busy, cameFromLink, finishLink, linkEmail, onUser, phoneNumber, problem, sendCode, sendLink, signOut, withGoogle, ApiError } from './auth.js';
 
 const box = $('[data-admin]');
-const state = name => $$('[data-admin-state]', box).forEach(el => { el.hidden = el.dataset.adminState !== name; });
+const session = on => $$('[data-admin-session]', box).forEach(el => { el.hidden = !on; });
+const state = name => {
+  $$('[data-admin-state]', box).forEach(el => { el.hidden = el.dataset.adminState !== name; });
+  session(name === 'in' || name === 'denied' || name === 'error');
+};
 const say = (k, msg) => { const el = $('[data-say="' + k + '"]', box); if (el) el.textContent = msg || ''; };
+const setNav = open => {
+  document.documentElement.classList.toggle('adm-nav-open', open);
+  $('[data-admin-nav]', box)?.setAttribute('aria-expanded', String(open));
+  const scrim = $('[data-admin-nav-close]', box);
+  if (scrim) scrim.hidden = !open;
+};
 
 /* ---------- India time ---------- */
 const IST = 330 * 60000;
@@ -30,13 +40,13 @@ async function load() {
   try {
     data = await api('/api/admin/matchday');
   } catch (e) {
-    if (e instanceof ApiError && e.status === 403) { $('[data-denied-as]', box).textContent = currentEmail || 'this account'; state('denied'); return; }
+    if (e instanceof ApiError && e.status === 403) { $$('[data-denied-as], [data-admin-as]', box).forEach(el => { el.textContent = currentEmail || 'this account'; }); state('denied'); return; }
     if (e instanceof ApiError && e.status === 401) { state('out'); return; }
     $('[data-load-error]', box).textContent = problem(e);
     state('error');
     return;
   }
-  $('[data-admin-as]', box).textContent = data.user?.email || currentEmail || 'admin';
+  $$('[data-admin-as]', box).forEach(el => { el.textContent = data.user?.email || currentEmail || 'admin'; });
   const banner = $('[data-write-banner]', box);
   banner.hidden = data.write_configured !== false;
   if (!banner.hidden) banner.textContent = 'Saving is switched off until these environment variables are added to the Vercel project: ' + (data.missing_write_env || []).join(', ') + '. You can still view campaigns.';
@@ -164,6 +174,7 @@ $('[data-default-window]', form).addEventListener('click', () => {
   setError('kickoff_at', ''); setError('opens_at', ''); setError('closes_at', '');
 });
 $$('[data-drawer-close], [data-close]', drawer).forEach(b => b.addEventListener('click', closeDrawer));
+drawer.addEventListener('click', e => { if (e.target === drawer) closeDrawer(); });
 
 function validate(body) {
   const errors = {};
@@ -227,6 +238,11 @@ box.addEventListener('click', e => {
   if (e.target.closest('[data-admin-retry]')) load();
 });
 $('[data-admin-search]', box).addEventListener('input', e => { query = e.target.value; if (data) renderList(); });
+$('[data-admin-nav]', box)?.addEventListener('click', () => setNav(!document.documentElement.classList.contains('adm-nav-open')));
+$('[data-admin-nav-close]', box)?.addEventListener('click', () => setNav(false));
+$('[data-admin-side]', box)?.addEventListener('click', e => { if (e.target.closest('a')) setNav(false); });
+addEventListener('keydown', e => { if (e.key === 'Escape') setNav(false); });
+matchMedia('(min-width:1000px)').addEventListener('change', e => { if (e.matches) setNav(false); });
 
 /* ---------- Sign-in (same Firebase flow as the account page) ---------- */
 let currentEmail = '';
@@ -287,7 +303,8 @@ async function begin() {
   } catch (err) { say('out', problem(err)); }
   await onUser(user => {
     currentEmail = user?.email || user?.phoneNumber || '';
-    if (!user) { data = null; closeDrawer(); state('out'); return; }
+    if (!user) { data = null; closeDrawer(); session(false); state('out'); return; }
+    $$('[data-admin-as], [data-denied-as]', box).forEach(el => { el.textContent = currentEmail || 'this account'; });
     load();
   });
 }
