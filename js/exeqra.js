@@ -21,31 +21,41 @@ function remembered(key) {
   if (!answers.has(key)) { try { const v = JSON.parse(sessionStorage.getItem(STORE + key)); if (v?.etag) answers.set(key, v); } catch {} }
   return answers.get(key);
 }
-export function queryPublicView(viewKey, body, { timeout = TIMEOUT, retry = false } = {}) {
+export function queryPublicView(viewKey, body, { timeout = TIMEOUT, retry = false, signal } = {}) {
   const { baseUrl, viewToken } = getExeqraConfig() || {};
   if (!baseUrl) return Promise.reject(new ExeqraError('EXEQRA is not set up'));
   if (down && !retry) return Promise.reject(new ExeqraError('EXEQRA is not answering'));
+  if (signal) return sendView(viewKey, body, { timeout, signal }); // a request the caller may cancel (live search) isn't shared with other callers
   const payload = JSON.stringify(body), key = viewKey + payload;
   if (waiting.has(key)) return waiting.get(key);
-  const request = (async () => {
+  const request = sendView(viewKey, body, { timeout, key }).finally(() => waiting.delete(key));
+  waiting.set(key, request);
+  return request;
+}
+async function sendView(viewKey, body, { timeout, key = viewKey + JSON.stringify(body), signal } = {}) {
+  const { baseUrl, viewToken } = getExeqraConfig() || {};
+  {
+    const payload = JSON.stringify(body);
     const old = remembered(key), headers = { 'Content-Type': 'application/json' };
     if (viewToken) headers['x-exeqra-view-token'] = viewToken;
     if (old) headers['If-None-Match'] = old.etag;
     let res, json;
     try {
-      res = await fetch(baseUrl + '/api/public/views/' + encodeURIComponent(viewKey) + '/query', { method: 'POST', headers, body: payload, credentials: 'omit', signal: AbortSignal.timeout(timeout) });
+      const limit = AbortSignal.timeout(timeout);
+      res = await fetch(baseUrl + '/api/public/views/' + encodeURIComponent(viewKey) + '/query', { method: 'POST', headers, body: payload, credentials: 'omit', signal: signal ? AbortSignal.any([signal, limit]) : limit });
       if (res.status === 304 && old) { down = false; return old.json; }
       if (res.ok) json = await res.json();
-    } catch (e) { down = true; throw new ExeqraError('EXEQRA view ' + viewKey + ' failed: ' + e.message); }
+    } catch (e) {
+      if (signal?.aborted) throw new ExeqraError('EXEQRA view ' + viewKey + ' request was cancelled'); // cancelled on purpose: EXEQRA isn't down
+      down = true; throw new ExeqraError('EXEQRA view ' + viewKey + ' failed: ' + e.message);
+    }
     if (!res.ok) { if (res.status >= 500) down = true; throw new ExeqraError('EXEQRA view ' + viewKey + ' failed (' + res.status + ')', res.status); }
     if (!Array.isArray(json?.records)) throw new ExeqraError('EXEQRA view ' + viewKey + ' sent an unexpected answer');
     down = false;
     const etag = res.headers.get('etag');
     if (etag) { const v = { etag, json }; answers.set(key, v); try { sessionStorage.setItem(STORE + key, JSON.stringify(v)); } catch {} }
     return json;
-  })().finally(() => waiting.delete(key));
-  waiting.set(key, request);
-  return request;
+  }
 }
 // Every page of an answer, up to a sensible limit.
 async function everyPage(ask) {

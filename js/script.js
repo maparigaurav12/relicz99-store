@@ -1,4 +1,4 @@
-import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, searchItems, initials } from './shared.js';
+import { esc, money, priceOf, priceHTML, waLink, requestMessage, requestLabel, restockMessage, orderMessage, orderForm, initials } from './shared.js';
 import { $, $$, root, catalog, exeqra, openDialog, setError, contactError, cardHTML, photoHTML } from './ui.js';
 import { capture } from './attribution.js';
 import { addToBag, addLinkCode, bag, codes, dealFor, enquiryItem, loadCoupons, noteEnquiry, recordWhatsAppEnquiry, renderBag, syncBag } from './cart.js';
@@ -95,25 +95,45 @@ $$('.rail').forEach(bindRail);
 
 /* Search */
 const input = $('#q'), results = $('[data-search-results]'), status = $('[data-search-status]'), teamChips = $('[data-search-teams]'), searchAsk = $('[data-search-ask]');
-function startSearch() { input.focus(); catalog().catch(() => {}); renderSearch(); }
-async function renderSearch() {
+function startSearch() { input.focus(); renderSearch(); }
+/* Live search: every query is asked of EXEQRA's products view (q), debounced, and a newer query cancels the one before it,
+   so a slow older answer never replaces the results for what is typed now. Nothing is filtered from a stored catalogue. */
+const SEARCH_DELAY = 200, SEARCH_SHOW = 6;
+let searchTimer, searchRun = 0, searchAbort;
+function renderSearch() {
   const q = input.value.trim();
+  clearTimeout(searchTimer);
+  searchAbort?.abort();
+  const mine = ++searchRun;
   teamChips.hidden = Boolean(q);
   searchAsk.textContent = requestLabel(q);
   searchAsk.href = waLink(new URL(searchAsk.href).pathname.slice(1), requestMessage(q));
-  if (!q) { results.innerHTML = ''; status.textContent = ''; return; }
-  let data;
-  try { data = await catalog(); } catch {
+  if (!q) { results.innerHTML = ''; status.textContent = ''; results.removeAttribute('aria-busy'); return; }
+  results.setAttribute('aria-busy', 'true');
+  status.textContent = 'Searching…';
+  searchTimer = setTimeout(() => runSearch(q, mine), SEARCH_DELAY);
+}
+async function runSearch(q, mine) {
+  const control = searchAbort = new AbortController();
+  let api, found;
+  try {
+    api = exeqra && await exeqra;
+    if (!api) throw new Error('EXEQRA is not set up');
+    found = await api.queryListing({ q, limit: 20 }, { signal: control.signal });
+  } catch {
+    if (mine !== searchRun || control.signal.aborted) return;
     results.innerHTML = '';
+    results.removeAttribute('aria-busy');
     status.textContent = 'Suggestions couldn’t load. Press Enter to search anyway.';
     return;
   }
-  if (input.value.trim() !== q) return;
-  const found = searchItems(data.products, q);
-  results.innerHTML = found.slice(0, 6).map(p => '<li><a href="' + root + p.path + '">' + photoHTML(p, '64px') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(p.price) + '</strong></a></li>').join('') +
-    (found.length > 6 ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + found.length + ' results</a></li>' : '');
-  teamChips.hidden = Boolean(found.length);
-  status.textContent = found.length ? found.length + (found.length === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
+  if (mine !== searchRun || input.value.trim() !== q) return;
+  const list = found.products, total = Math.max(found.total || 0, list.length);
+  results.innerHTML = list.slice(0, SEARCH_SHOW).map(p => '<li><a href="' + root + p.path + '">' + photoHTML(p, '64px') + '<span>' + esc(p.name) + '<small>' + esc(p.category) + '</small></span><strong>' + money(priceOf(p, 'M')) + '</strong></a></li>').join('') +
+    (total > SEARCH_SHOW ? '<li><a class="all" href="' + root + 'jerseys/?q=' + encodeURIComponent(q) + '">See all ' + total + ' results</a></li>' : '');
+  results.removeAttribute('aria-busy');
+  teamChips.hidden = Boolean(total);
+  status.textContent = total ? total + (total === 1 ? ' jersey' : ' jerseys') : 'We don’t list a jersey for “' + q + '”.';
 }
 input.addEventListener('input', renderSearch);
 input.form?.addEventListener('submit', () => analytics.search(input.value)); // Enter searches the catalogue at jerseys/?q=

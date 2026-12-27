@@ -132,9 +132,11 @@ export function teamList(products) {
   return names.map(name => ({ name, items: products.filter(p => p.team === name) }));
 }
 const teamHref = t => root + (t.items.length === 1 ? t.items[0].path : 'jerseys/?team=' + encodeURIComponent(t.name));
+// Team chips (search and menu) always open the listing filtered to that team, even when the team has only one jersey.
+const teamChipHref = t => root + 'jerseys/?team=' + encodeURIComponent(t.name);
 function hydrateShared(data) {
   const { products, categories, collections = [] } = data;
-  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamHref(t)) + '">' + esc(t.name) + '</a>').join('');
+  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamChipHref(t)) + '">' + esc(t.name) + '</a>').join('');
   $$('[data-team-chips]').forEach(box => { box.innerHTML = chips; box.removeAttribute('aria-busy'); box.closest('div:not(.chips)')?.toggleAttribute?.('hidden', false); });
   // Mobile menu: sports from EXEQRA categories, with live counts.
   const menu = $('#menu nav[aria-label="Mobile"]');
@@ -400,7 +402,7 @@ async function hydratePaged(api) {
     return;
   }
   const { categories, collections } = ctx, products = facets.products;
-  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamHref(t)) + '">' + esc(t.name) + '</a>').join('');
+  const chips = teamList(products).map(t => '<a class="chip" href="' + esc(teamChipHref(t)) + '">' + esc(t.name) + '</a>').join('');
   $$('[data-team-chips]').forEach(box => { box.innerHTML = chips; box.removeAttribute('aria-busy'); });
   const menu = $('#menu nav[aria-label="Mobile"]');
   if (menu) {
