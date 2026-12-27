@@ -99,8 +99,9 @@ export function CartDrawer() {
             </li>
           ))}
         </ul>
+        <p className="sr" role="status" />
         {!rows.length ? (
-          <div className="drawer-empty">
+          <div className="drawer-empty" data-bag-empty>
             <p className="drawer-title">Nothing here yet</p>
             <p>Add jerseys from any page and send them in one WhatsApp message.</p>
             <div className="ctas">
@@ -113,8 +114,8 @@ export function CartDrawer() {
             </div>
           </div>
         ) : null}
-        {rows.length > 0 ? (
-          <div className="bag-extras">
+        <div className="bag-extras" data-bag-extras hidden={!rows.length}>
+            <div className="froms" data-from />
             <details className="extra" open={deal.results.length > 0}>
               <summary>Promo or creator code</summary>
               <ul className="codes">
@@ -181,11 +182,31 @@ export function CartDrawer() {
                 </form>
               )}
             </details>
+            <details className="extra">
+              <summary>Save it for later or get a reminder</summary>
+              <form className="later" data-later>
+                <p>
+                  Your bag stays in this browser until you empty it. If you’d like a nudge, ask us on WhatsApp. We only message you if you send this.
+                </p>
+                <label htmlFor="later-contact">
+                  Remind me on another number or email <span>(optional)</span>
+                </label>
+                <input id="later-contact" name="contact" maxLength={80} autoComplete="off" />
+                <a
+                  className="btn btn-line btn-full"
+                  data-later-send
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  href={waLink(storeConfig.whatsappNumber, 'Hi! Could you remind me about this bag tomorrow?')}
+                >
+                  Ask for a reminder on WhatsApp
+                </a>
+              </form>
+            </details>
           </div>
-        ) : null}
       </div>
       {live.length > 0 ? (
-        <div className="drawer-foot">
+        <div className="drawer-foot" data-bag-foot>
           <dl className="sums">
             <div>
               <dt>Subtotal</dt>

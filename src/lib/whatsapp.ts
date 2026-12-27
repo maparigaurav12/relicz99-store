@@ -100,3 +100,21 @@ export const storeWhatsApp = () => ({
   number: storeConfig.whatsappNumber,
   display: storeConfig.whatsappDisplay,
 });
+
+export const requestMessage = (wanted = '', sport?: string) => [
+  "Hi! I'm looking for a jersey I can't find on your website:",
+  '',
+  ...(sport ? ['Sport: ' + sport] : []),
+  'Team or player: ' + (wanted || ''),
+  'Season:',
+  'Size:',
+];
+
+export const requestLabel = (wanted?: string) =>
+  wanted
+    ? 'Request “' + (wanted.length > 32 ? wanted.slice(0, 31).trim() + '…' : wanted) + '” on WhatsApp'
+    : 'Request a jersey on WhatsApp';
+
+export function requestWaHref(wanted = '', sport?: string) {
+  return waLink(storeConfig.whatsappNumber, requestMessage(wanted, sport).join('\n'));
+}

@@ -1,10 +1,12 @@
-import { JsonLd } from '@/components/JsonLd';
+import { HomePicks, HomePrices } from '@/components/HomePicks';
+import { OpenSizeGuideButton } from '@/components/OpenSizeGuideButton';
 import { ProductGrid } from '@/components/ProductGrid';
 import { IconArrow } from '@/components/icons';
 import {
   loadCatalog,
   queryCollectionPage,
   queryNavCategories,
+  safeURL,
 } from '@/lib/exeqra-public';
 import { storeConfig } from '@/lib/store-config';
 import { money } from '@/lib/format';
@@ -90,7 +92,7 @@ export default async function HomePage() {
                 </div>
                 {s.category_image_url ? (
                   <div className="sport-photo">
-                    <img src={String(s.category_image_url)} alt="" loading="lazy" />
+                    <img src={safeURL(s.category_image_url)} alt="" loading="lazy" />
                   </div>
                 ) : null}
               </Link>
@@ -112,6 +114,8 @@ export default async function HomePage() {
         </section>
       ) : null}
 
+      <HomePicks />
+
       <section className="built" aria-labelledby="built-title">
         <h2 id="built-title">
           Player Version. <br />
@@ -129,7 +133,7 @@ export default async function HomePage() {
         </div>
       </section>
 
-      <section className="block compare" id="player-vs-fan">
+      <section className="block compare" id="player-vs-fan" tabIndex={-1} aria-labelledby="pvf-title">
         <CompareBlock />
       </section>
 
@@ -157,7 +161,7 @@ export default async function HomePage() {
       </section>
 
       <section className="block how" id="how">
-        <HowBlock minPrice={minPrice} />
+        <HowBlock />
       </section>
 
       <section className="ask">
@@ -187,8 +191,11 @@ function CompareBlock() {
   return (
     <>
       <div className="compare-text">
-        <h2 className="big">Player vs Fan Version</h2>
+        <h2 className="big" id="pvf-title">
+          Player vs Fan Version
+        </h2>
         <VersusNote />
+        <OpenSizeGuideButton />
       </div>
       <VersusColumns />
     </>
@@ -211,11 +218,43 @@ function VersusColumns() {
     <div className="versus">
       <div className="versus-col player">
         <h3>Player Version</h3>
-        <p>Slimmer athletic fit, lightweight build, match-inspired design.</p>
+        <svg className="fit-shape" viewBox="0 0 200 180" aria-hidden="true">
+          <path d="M76 14 42 28 22 74l24 12 13-20c4 26 6 48 2 104h78c-4-56-2-78 2-104l13 20 24-12-20-46-34-14c-10 13-38 13-48 0Z" />
+        </svg>
+        <dl>
+          <div>
+            <dt>Fit</dt>
+            <dd>Slimmer and athletic, designed around an athletic silhouette.</dd>
+          </div>
+          <div>
+            <dt>Build</dt>
+            <dd>Lightweight, performance-oriented construction.</dd>
+          </div>
+          <div>
+            <dt>Design</dt>
+            <dd>Match-inspired design and detailing.</dd>
+          </div>
+        </dl>
       </div>
       <div className="versus-col fan">
         <h3>Fan Version</h3>
-        <p>More relaxed fit for everyday supporter wear.</p>
+        <svg className="fit-shape" viewBox="0 0 200 180" aria-hidden="true">
+          <path d="M74 14 34 28 6 82l28 16 14-20v92h104V78l14 20 28-16-28-54-40-14c-10 13-42 13-52 0Z" />
+        </svg>
+        <dl>
+          <div>
+            <dt>Fit</dt>
+            <dd>Generally more relaxed.</dd>
+          </div>
+          <div>
+            <dt>Build</dt>
+            <dd>Typically different fabric and construction.</dd>
+          </div>
+          <div>
+            <dt>Design</dt>
+            <dd>Made mainly for supporters and everyday wear.</dd>
+          </div>
+        </dl>
       </div>
     </div>
   );
@@ -271,18 +310,57 @@ function PreviewAway({
   );
 }
 
-function HowBlock({ minPrice }: { minPrice: number }) {
+function HowBlock() {
   return (
     <>
-      <HowText minPrice={minPrice} />
+      <HowText />
       <figure className="slip">
-        <img src="/assets/products/chelsea-away-26-27-studio-800.webp" alt="" loading="lazy" className="cut" />
+        <div className="slip-photo">
+          <img
+            src="/assets/products/chelsea-away-26-27-studio-800.webp"
+            srcSet="/assets/products/chelsea-away-26-27-studio-400.webp 400w, /assets/products/chelsea-away-26-27-studio-600.webp 600w, /assets/products/chelsea-away-26-27-studio-800.webp 800w, /assets/products/chelsea-away-26-27-studio-1060.webp 1060w"
+            sizes="(min-width:1000px) 26vw, 45vw"
+            width={1060}
+            height={1325}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="cut"
+          />
+        </div>
+        <div className="slip-text">
+          <figcaption>Your message, typed for you</figcaption>
+          <p className="slip-name">Chelsea Away 26/27</p>
+          <dl>
+            <div>
+              <dt>Size</dt>
+              <dd>L</dd>
+            </div>
+            <div>
+              <dt>Quantity</dt>
+              <dd>1</dd>
+            </div>
+            <div>
+              <dt>Price</dt>
+              <dd>₹1,199</dd>
+            </div>
+            <div>
+              <dt>Season</dt>
+              <dd>26/27</dd>
+            </div>
+            <div>
+              <dt>Version</dt>
+              <dd>Player Version</dd>
+            </div>
+          </dl>
+          <p className="slip-note">The jersey’s link is included, so we know exactly which one you want.</p>
+        </div>
       </figure>
     </>
   );
 }
 
-function HowText({ minPrice }: { minPrice: number }) {
+function HowText() {
   return (
     <div className="how-text">
       <h2 className="big">Order in one message</h2>
@@ -300,7 +378,9 @@ function HowText({ minPrice }: { minPrice: number }) {
           <p>We reply on {storeConfig.whatsappDisplay} to confirm availability and the details of your order.</p>
         </li>
       </ol>
-      <p className="how-price">Jerseys from {money(minPrice)}.</p>
+      <p className="how-price">
+        <HomePrices />
+      </p>
     </div>
   );
 }

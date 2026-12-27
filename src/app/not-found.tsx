@@ -4,21 +4,26 @@ export const metadata = {
   title: 'Page not found',
   description: 'This page doesn’t exist.',
   robots: { index: false },
+  openGraph: {
+    title: 'Page not found | Relicz99',
+    description: 'This page doesn’t exist.',
+    url: 'https://relicz99.com/404.html',
+  },
 };
 
 export default function NotFound() {
   return (
-    <section className="empty miss">
-      <h1 className="big">Page not found</h1>
-      <p>This jersey or page isn’t on the site. Try the shop or message us on WhatsApp.</p>
+    <div className="lost">
+      <h1 className="big">That page isn’t here</h1>
+      <p>The jersey may have moved. Search for your team or see everything we list.</p>
       <div className="ctas">
-        <Link className="btn btn-gold" href="/jerseys/">
+        <Link className="btn" href="/jerseys/">
           Shop jerseys
         </Link>
-        <Link className="btn btn-line" href="/">
-          Back home
+        <Link className="btn btn-line" role="button" data-open="search" href="/jerseys/">
+          Search
         </Link>
       </div>
-    </section>
+    </div>
   );
 }

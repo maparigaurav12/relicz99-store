@@ -1,45 +1,29 @@
 import { JerseyListingClient } from '@/app/jerseys/JerseyListingClient';
-import { LIST_LIMIT, listingFacets, queryListing } from '@/lib/exeqra-public';
-import { facetSets, parseListingSearchParams } from '@/lib/listing-params';
+import { JsonLd } from '@/components/JsonLd';
 import type { Metadata } from 'next';
 
 export const dynamic = 'force-dynamic';
 
-const SPORT = 'Football';
-
 export const metadata: Metadata = {
   title: 'Football Jerseys',
-  description: 'Player Version football club jerseys. Order on WhatsApp.',
+  description: 'Player Version football club jerseys. Filter by team, kit or season and order on WhatsApp.',
   alternates: { canonical: 'https://relicz99.com/football/' },
 };
 
-export default async function FootballPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  const sp = await searchParams;
-  const { filters, q, sort, page } = parseListingSearchParams(sp, SPORT);
-  const [listing, facetsSource] = await Promise.all([
-    queryListing({ filters: { ...filters, sport: SPORT }, q, sort, page, limit: LIST_LIMIT }),
-    listingFacets({ sport: SPORT }),
-  ]);
+export default function FootballPage() {
+  const breadcrumb = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://relicz99.com/' },
+      { '@type': 'ListItem', position: 2, name: 'Football jerseys', item: 'https://relicz99.com/football/' },
+    ],
+  };
+
   return (
-    <JerseyListingClient
-      products={listing.products}
-      total={listing.total}
-      page={listing.page}
-      limit={listing.limit}
-      title="Football jerseys"
-      intro="Club home, away and special kits."
-      sport={SPORT}
-      facets={facetSets(facetsSource.products)}
-      sportTabs={[
-        { href: '/jerseys/', label: 'All' },
-        { href: '/football/', label: 'Football', active: true },
-        { href: '/cricket/', label: 'Cricket' },
-        { href: '/formula-1/', label: 'Formula 1' },
-      ]}
-    />
+    <>
+      <JsonLd data={breadcrumb} />
+      <JerseyListingClient initialTitle="Football jerseys" breadcrumbLabel="Football jerseys" pageSport="football" />
+    </>
   );
 }

@@ -1,5 +1,5 @@
+import { AppChrome } from '@/components/AppChrome';
 import { Providers } from '@/components/Providers';
-import { ShopChrome } from '@/components/ShopChrome';
 import { JsonLd } from '@/components/JsonLd';
 import type { Metadata } from 'next';
 import Script from 'next/script';
@@ -67,9 +67,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           gtag('config','G-LD9JK6QHVY');
         `}</Script>
         <Providers>
-          <ShopChrome>
-            <main id="main">{children}</main>
-          </ShopChrome>
+          <AppChrome>{children}</AppChrome>
         </Providers>
       </body>
     </html>

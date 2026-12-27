@@ -1,4 +1,3 @@
-import couponsJson from '../../data/coupons.json';
 import { storeConfig } from '@/lib/store-config';
 import { money } from '@/lib/format';
 
@@ -75,11 +74,6 @@ export const WELCOME5: ShopCoupon = {
   stackable: false,
   enabled: false,
 };
-
-export const BUILTIN_COUPONS: ShopCoupon[] = (couponsJson as ShopCoupon[]).map((c) => ({
-  ...c,
-  code: normaliseCode(c.code),
-}));
 
 export function listableCoupon(c: ShopCoupon) {
   return (
@@ -266,7 +260,7 @@ export function dealFor(coupons: ShopCoupon[], savedCodes: string[], items: Coup
 export async function fetchPublicCoupons(): Promise<ShopCoupon[]> {
   const base = storeConfig.exeqra?.baseUrl?.replace(/\/+$/, '');
   const view = storeConfig.exeqra?.views?.coupons;
-  if (!base || !view) return BUILTIN_COUPONS.filter((c) => c.enabled !== false);
+  if (!base || !view) return [];
   const url = base + '/api/public/views/' + encodeURIComponent(view) + '/query';
   const all: ShopCoupon[] = [];
   for (let page = 1; page <= 10; page++) {
@@ -283,5 +277,5 @@ export async function fetchPublicCoupons(): Promise<ShopCoupon[]> {
     all.push(...records.map(exeqraCoupon).filter((c): c is ShopCoupon => Boolean(c)));
     if (records.length < 50 || (Number.isFinite(data.total) && page * 50 >= (data.total as number))) break;
   }
-  return all.length ? all : BUILTIN_COUPONS;
+  return all;
 }

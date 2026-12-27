@@ -1,6 +1,9 @@
 'use client';
 
 import { Price } from '@/components/Price';
+import { ProductMatchdayOffer } from '@/components/ProductMatchdayOffer';
+import { ProductMoreFromTeam } from '@/components/ProductMoreFromTeam';
+import { ProductStickyBar } from '@/components/ProductStickyBar';
 import { useCart } from '@/components/providers/CartProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
@@ -9,9 +12,17 @@ import { money, priceOf } from '@/lib/format';
 import { orderMessage, waLink } from '@/lib/whatsapp';
 import { storeConfig } from '@/lib/store-config';
 import type { CatalogProduct } from '@/lib/types/product';
-import { useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 
-export function ProductDetailClient({ product }: { product: CatalogProduct }) {
+const ORDER_BTN_ID = 'pdp-order-now';
+
+export function ProductDetailClient({
+  product,
+  siblings = [],
+}: {
+  product: CatalogProduct;
+  siblings?: CatalogProduct[];
+}) {
   const cart = useCart();
   const wishlist = useWishlist();
   const ui = useUI();
@@ -44,6 +55,9 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
       <p className="buy-price">
         <Price product={product} />
       </p>
+      <Suspense fallback={null}>
+        <ProductMatchdayOffer product={product} size={size} livePrice={total / qty} />
+      </Suspense>
       <div className="version-row">
         {product.version ? <span className="version-tag">{product.version}</span> : null}
         <button type="button" className="link" onClick={() => ui.openModal('versions')}>
@@ -100,7 +114,14 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
                 +
               </button>
             </div>
-            <a className="btn" href={waOrder} target="_blank" rel="noopener noreferrer" onClick={() => analytics.checkoutEnquiry({ source: 'product' })}>
+            <a
+              id={ORDER_BTN_ID}
+              className="btn"
+              href={waOrder}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => analytics.checkoutEnquiry({ source: 'product' })}
+            >
               Order now on WhatsApp
             </a>
           </div>
@@ -150,8 +171,30 @@ export function ProductDetailClient({ product }: { product: CatalogProduct }) {
               </div>
             </div>
           </details>
+          <div className="sent" role="status" hidden>
+            <p>
+              <strong>Send the message in WhatsApp to place your enquiry.</strong> Your order is confirmed only when we
+              reply.
+            </p>
+          </div>
         </form>
       )}
+      <dl className="terms">
+        <div>
+          <dt>Payment</dt>
+          <dd>Nothing is charged on this website.</dd>
+        </div>
+        <div>
+          <dt>Delivery</dt>
+          <dd>Ask us for the time and charge to your PIN code.</dd>
+        </div>
+        <div>
+          <dt>Returns</dt>
+          <dd>Check the terms with us before you confirm.</dd>
+        </div>
+      </dl>
+      <ProductMoreFromTeam product={product} siblings={siblings} />
+      <ProductStickyBar product={product} size={size} quantity={qty} orderButtonId={ORDER_BTN_ID} />
     </div>
   );
 }

@@ -4,7 +4,10 @@ import type { CatalogProduct, LiveProduct, ProductMedia } from '@/lib/types/prod
 const TIMEOUT = 4000;
 const MAX_PAGES = 5;
 const PAGE = 50;
-const SITE_ROOT = '';
+function absolutizeSitePath(path: string): string {
+  const normalized = path.replace(/^\.\//, '').replace(/^\/+/, '');
+  return normalized ? '/' + normalized : '/';
+}
 
 export type StoreCatalogConfig = {
   siteUrl: string;
@@ -339,9 +342,9 @@ export function safeURL(value: unknown): string {
   if (value && typeof value === 'object' && 'url' in value) value = (value as { url: unknown }).url;
   if (typeof value !== 'string' || !value) return '';
   const own = OWN_PHOTO.exec(value);
-  if (own) return SITE_ROOT + own[1];
+  if (own) return absolutizeSitePath(own[1]);
   if (!/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('//')) {
-    return value.startsWith('/') ? SITE_ROOT + value.replace(/^\/+/, '') : SITE_ROOT + value.replace(/^\.\//, '');
+    return absolutizeSitePath(value);
   }
   try {
     const base = typeof location !== 'undefined' ? location.href : getStoreConfig().siteUrl;
@@ -427,6 +430,70 @@ export function merge<T extends Record<string, unknown>>(p: T, live: LiveProduct
   const { name: _n, slug: _s, image: _i, price, compareAtPrice, ...rest } = live;
   return { ...p, ...rest, ...(price ? { price, compareAtPrice } : {}), live: true } as T;
 }
+
+const score = (v: unknown) => {
+  const n = number(v);
+  return n !== undefined && n >= 1 && n <= 5 ? n : undefined;
+};
+
+export type PublicReview = {
+  name: string;
+  rating: number;
+  fit?: number;
+  quality?: number;
+  title: string;
+  text: string;
+  size: string;
+  verified: boolean;
+  reply: string;
+  repliedAt: string;
+  at: string;
+  media: { src: string; thumb: string; alt: string; video: boolean }[];
+};
+
+export const toReview = (record: ExeqraViewRecord): PublicReview | null => {
+  const d = record.data;
+  const rating = score(d.rating);
+  if (!rating) return null;
+  return {
+    name: String(d.reviewer_name || ''),
+    rating,
+    fit: score(d.fit_rating),
+    quality: score(d.quality_rating),
+    title: String(d.review_title || ''),
+    text: String(d.review_text || ''),
+    size: String(d.purchased_size || ''),
+    verified: d.verified_purchase === true,
+    reply: String(d.merchant_reply || ''),
+    repliedAt: String(d.replied_at || ''),
+    at: String(record._createdAt || d._createdAt || ''),
+    media: children(record, 'review_media')
+      .sort(inOrder)
+      .map(({ data: m }) => ({
+        src: safeURL(m.media_url),
+        thumb: safeURL(m.thumbnail_url),
+        alt: String(m.alt_text || m.caption || ''),
+        video: /VIDEO/i.test(String(m.media_type || '')),
+      }))
+      .filter((m) => m.src),
+  };
+};
+
+export const toReviews = (record: ExeqraViewRecord) => {
+  const r = record.include?.product_reviews;
+  const list = (r?.records || []).map(toReview).filter((x): x is PublicReview => Boolean(x));
+  const total = Math.max(number(r?.total) ?? 0, list.length);
+  return { list, total };
+};
+
+export const queryMoreReviews = (productId: string, page: number): Promise<ExeqraQueryResult> =>
+  hasView('reviews')
+    ? queryPublicView(
+        view('reviews'),
+        { where: eq('product_id', productId), ...REVIEWS, page },
+        { retry: true },
+      )
+    : Promise.resolve({ records: [] as ExeqraViewRecord[] });
 
 export const toMedia = (record: ExeqraViewRecord): ProductMedia[] =>
   children(record, 'product_media')
@@ -854,7 +921,7 @@ const listContext = async () => {
 
 let contextPromise: ReturnType<typeof listContext> | undefined;
 
-function listingContext() {
+export function listingContext() {
   contextPromise ||= listContext().catch((e) => {
     contextPromise = undefined;
     throw e;
