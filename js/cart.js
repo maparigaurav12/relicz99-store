@@ -131,6 +131,17 @@ export function enquiryItem(product, size, quantity) {
   const product_id = product.productId || 'R99-P' + String(product.id).padStart(3, '0'), v = product.variantsBySize?.[size] || {}, unit_price = priceOf(product, size);
   return { product_id, variant_id: v.variantId || product_id + '-' + size, product_name: product.name, sku: v.sku || 'R99-' + product.id + '-' + size, size, color: v.color || product.color || '', quantity, unit_price, line_total: unit_price * quantity };
 }
+// Signed in, the shopper's Firebase ID token goes with the enquiry, so the server can save their verified firebase_uid on the order.
+async function signInHeader() {
+  if (!authTag) return {};
+  try {
+    await Promise.race([watchSignIn(), new Promise(r => setTimeout(r, 4000))]); // give Firebase a moment to say who is here
+    const auth = await import('./auth.js');
+    if (!(await auth.authEnabled())) return {};
+    const user = await auth.currentUser();
+    return user ? { Authorization: 'Bearer ' + await user.getIdToken() } : {};
+  } catch { return {}; }
+}
 const dealNotes = deal => deal ? [deal.codes?.length && 'Coupon: ' + deal.codes.join(', '), deal.referral && 'Referral Code: ' + deal.referral, deal.creator && 'Creator Code: ' + deal.creator].filter(Boolean).join('; ') : '';
 export function recordWhatsAppEnquiry({ items, deal, customer_name = '', customer_phone = '', customer_email = '', pincode = '', whatsapp_message = '', notes }) {
   try {
@@ -139,7 +150,8 @@ export function recordWhatsAppEnquiry({ items, deal, customer_name = '', custome
       subtotal: deal?.subtotal ?? items.reduce((s, i) => s + i.line_total, 0), discount_amount: deal?.discount || 0, shipping_amount: 0,
       whatsapp_message, notes: notes ?? dealNotes(deal), source_url: location.href.split('#')[0], items
     });
-    fetch(enquiryEndpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true, credentials: 'omit' }).catch(() => {});
+    const send = headers => fetch(enquiryEndpoint(), { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body, keepalive: true, credentials: 'omit' }).catch(() => {});
+    signInHeader().then(send, () => send({}));
   } catch {}
 }
 

@@ -33,7 +33,7 @@ export function createApp({ db, verify, settings, log = console.error }) {
     if (!route) throw new HttpError(404, 'not_found', 'Not found.');
     const action = route[request.method];
     if (!action) throw new HttpError(405, 'method', 'Not allowed.');
-    if (action.enquiry) return recordEnquiry(request, { env: settings.enquiry || process.env });
+    if (action.enquiry) return recordEnquiry(request, { env: { ...(settings.enquiry || process.env), FIREBASE_PROJECT_ID: settings.projectId } });
     if (action.open) return action.run({ request });
     const auth = await authenticate(request, verify);
     limit(auth.uid);

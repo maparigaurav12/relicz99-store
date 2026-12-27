@@ -1,7 +1,8 @@
 // Account page with sign-in on: signing in, My profile and My orders. What's saved in this browser stays in account.js.
 import { esc, money, waLink, initials } from './shared.js';
-import { $, $$, root, catalog, setError, photoHTML } from './ui.js';
+import { $, $$, root, catalog, setError, photoHTML, save } from './ui.js';
 import { addToBag, renderBag } from './cart.js';
+import { attribution, forget } from './attribution.js';
 import { api, busy, cameFromLink, finishLink, fullPhone, linkEmail, onUser, phoneNumber, problem, sendCode, sendLink, showPhone, signOut, withGoogle } from './auth.js';
 
 const box = $('[data-member]'), profile = $('[data-profile]'), emailForm = $('[data-email-form]'), phoneForm = $('[data-phone-form]'), codeForm = $('[data-code-form]');
@@ -154,6 +155,49 @@ function showWallet(wallet) {
   entries.hidden = !list.length;
 }
 
+/* Referrals: remember this shopper's own code, so opening their own link never counts as being referred. */
+function rememberReferral(p) {
+  if (p.referral_code) save('own-referral', p.referral_code);
+  if (p.referral_code && attribution().referral === p.referral_code) forget('referral'); // their own code isn't a referral
+  showReferral(p.referral_code || '');
+}
+const share = $('[data-refer-share]');
+let referralLink = '';
+function showReferral(code) {
+  if (!share) return;
+  referralLink = code ? 'https://relicz99.com/?ref=' + encodeURIComponent(code) : '';
+  share.hidden = !code;
+  const step = $('.refer-how li p');
+  if (step && code) step.textContent = 'Your own referral link is just above. Share it with friends.';
+  if (!code) return;
+  $('[data-refer-code]', share).textContent = code;
+  $('[data-refer-link]', share).value = referralLink;
+  const text = 'Join me on Relicz99 for Player Version jerseys. Sign up with my referral link and get ₹50 store credit on your first order: ' + referralLink;
+  $('[data-refer-wa]', share).href = 'https://wa.me/?text=' + encodeURIComponent(text);
+}
+async function copyLink(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {}
+  const field = $('[data-refer-link]', share), was = document.activeElement;
+  try {
+    field.focus(); field.select(); field.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy');
+    was?.focus?.({ preventScroll: true });
+    return ok;
+  } catch { return false; }
+}
+let copiedTimer;
+share && $('[data-refer-copy]', share).addEventListener('click', async e => {
+  const button = e.currentTarget, label = $('[data-label]', button) || button, status = $('[data-refer-status]', share);
+  if (!referralLink) return;
+  const ok = await copyLink(referralLink);
+  clearTimeout(copiedTimer);
+  label.textContent = ok ? 'Copied' : 'Copy link';
+  button.classList.toggle('is-copied', ok);
+  status.textContent = ok ? 'Referral link copied.' : 'Couldn’t copy. Select the link and copy it yourself.';
+  if (!ok) { const field = $('[data-refer-link]', share); field.focus(); field.select(); }
+  copiedTimer = setTimeout(() => { label.textContent = 'Copy link'; button.classList.remove('is-copied'); status.textContent = ''; }, 2500);
+});
+
 /* My profile */
 const FIELDS = ['full_name', 'phone', 'default_pincode', 'birthday'];
 let saved = {}, who = null;
@@ -181,6 +225,7 @@ profile.addEventListener('submit', e => {
       const { profile: p, wallet } = await api('/api/me/profile', { method: 'PATCH', body });
       if (mine !== turn) return;
       fill({ ...p, wallet });
+      rememberReferral(p);
       say('saved', 'Saved.');
     } catch (err) {
       if (mine !== turn) return;
@@ -238,6 +283,7 @@ async function start(user) {
     orders.innerHTML = '';
     listed = [];
     pill('[data-pill-orders]', '');
+    showReferral('');
     return show('out');
   }
   clearInterval(wait);
@@ -246,8 +292,10 @@ async function start(user) {
   $('[data-load-again]').hidden = true;
   $('[data-load-words]').hidden = false;
   try {
-    const { profile: p, wallet } = await api('/api/me/sync', { method: 'POST', body: {} });
+    const referred = attribution().referral;
+    const { profile: p, wallet } = await api('/api/me/sync', { method: 'POST', body: referred ? { referred_by_code: referred } : {} });
     if (mine !== turn) return;
+    rememberReferral(p);
     if (next) return location.replace(root + next + '#write-review');
     if (back) return location.replace(root + back);
     $('[data-signed-in-as]').textContent = p.email || user.email || fullPhone(user.phoneNumber || '');

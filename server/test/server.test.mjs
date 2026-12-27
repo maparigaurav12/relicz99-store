@@ -101,7 +101,8 @@ describe('profile', () => {
     const token = tokens.mint({ email: 'asha@example.com', email_verified: true, name: 'Asha Kulkarni' });
     const r = await call('POST', '/api/me/sync', { token, body: { firebase_uid: 'uid-ravi', user_id: 'uid-ravi', email: 'x@example.com' } });
     assert.equal(r.status, 200);
-    const { created_at, updated_at, ...saved } = user('uid-asha');
+    const { created_at, updated_at, referral_code, ...saved } = user('uid-asha');
+    assert.match(referral_code, /^[A-Z]{2,5}[A-Z2-9]{3,5}$/, 'sync gives the shopper a referral code');
     assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha Kulkarni', display_name: 'Asha Kulkarni', email: 'asha@example.com' });
     assert.ok(created_at && updated_at);
     assert.equal(r.body.profile.firebase_uid, 'uid-asha');
@@ -120,7 +121,8 @@ describe('profile', () => {
     await call('POST', '/api/me/sync', { body: { default_pincode: '403001', phone: '98765 43210' } });
     await call('PATCH', '/api/me/profile', { body: { full_name: 'Asha K' } });
     await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Google Name', phone_number: '+919000000000' }), body: { default_pincode: '110001' } });
-    const { created_at, updated_at, ...saved } = user('uid-asha');
+    const { created_at, updated_at, referral_code, ...saved } = user('uid-asha');
+    assert.match(referral_code, /^[A-Z]{2,5}[A-Z2-9]{3,5}$/, 'sync gives the shopper a referral code');
     assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha K', phone: '+919876543210', default_pincode: '403001' });
   });
   test('an unverified email isn’t saved, and someone with the same email gets their own record', async () => {
@@ -136,7 +138,8 @@ describe('profile', () => {
     const before = structuredClone(user('uid-ravi'));
     const r = await call('PATCH', '/api/me/profile', { body: { firebase_uid: 'uid-ravi', user_id: 'uid-ravi', email: 'evil@example.com', referral_code: 'HACK', full_name: ' Asha K ', phone: '098765-43210', default_pincode: '403002', birthday: '1998-04-23' } });
     assert.equal(r.status, 200);
-    const { created_at, updated_at, ...saved } = user('uid-asha');
+    const { created_at, updated_at, referral_code, ...saved } = user('uid-asha');
+    assert.match(referral_code, /^[A-Z]{2,5}[A-Z2-9]{3,5}$/, 'sync gives the shopper a referral code');
     assert.deepEqual(saved, { firebase_uid: 'uid-asha', full_name: 'Asha K', email: 'asha@example.com', phone: '+919876543210', default_pincode: '403002', birthday: '1998-04-23' });
     assert.deepEqual(Object.keys(ingests().at(-1).body.records[0]).sort(), ['birthday', 'default_pincode', 'firebase_uid', 'full_name', 'phone', 'updated_at']);
     assert.deepEqual(user('uid-ravi'), before);
@@ -202,6 +205,94 @@ describe('profile', () => {
     for (const v of ['9876543210', '+91 98765 43210', '919876543210', '09876543210', '(98765) 43210']) assert.equal(cleanPhone(v), '+919876543210', v);
     assert.equal(cleanPhone('+44 7911 123456'), '+447911123456');
     for (const v of ['12345', '1234567890', '+91 12345', 'abc', '+', '98765432101']) assert.equal(cleanPhone(v), null, v);
+  });
+
+  const CODE = /^[A-Z]{2,5}[A-Z2-9]{3,5}$/;
+  const referrerSeed = () => { const data = seed(); data.users.push({ firebase_uid: 'uid-meera', full_name: 'Meera Shah', referral_code: 'MEERA7QK' }); return data; };
+  test('sync gives a new shopper a unique shareable referral code', async () => {
+    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Shubham Parvatkar' }), body: {} });
+    assert.equal(r.status, 200);
+    const code = user('uid-asha').referral_code;
+    assert.match(code, CODE);
+    assert.ok(code.startsWith('SHUBH') && code.length >= 6 && code.length <= 10, code);
+    assert.equal(r.body.profile.referral_code, code);
+    assert.deepEqual([r.body.profile.referred_by_uid, r.body.profile.has_referrer], ['', false]);
+    const again = await call('POST', '/api/me/sync', { body: {} });
+    assert.equal(again.body.profile.referral_code, code, 'the code stays the same on later visits');
+    const other = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-new', name: 'Shubham Patil' }), body: {} });
+    assert.match(other.body.profile.referral_code, CODE);
+    assert.notEqual(other.body.profile.referral_code, code);
+  });
+  test('sync gives an existing shopper without a referral code one, and keeps a code they already have', async () => {
+    const ravi = tokens.mint({ sub: 'uid-ravi' });
+    assert.equal(user('uid-ravi').referral_code, undefined);
+    const r = await call('POST', '/api/me/sync', { token: ravi, body: {} });
+    assert.equal(r.status, 200);
+    assert.match(r.body.profile.referral_code, CODE);
+    assert.ok(r.body.profile.referral_code.startsWith('RAVI'), r.body.profile.referral_code);
+    assert.equal(user('uid-ravi').full_name, 'Ravi Rao');
+    start(referrerSeed());
+    const kept = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-meera' }), body: {} });
+    assert.equal(kept.body.profile.referral_code, 'MEERA7QK');
+  });
+  test('a referral code that is already taken is not handed out twice', async () => {
+    const data = seed();
+    data.users.push({ firebase_uid: 'uid-taken', referral_code: 'ASHAKAAA' }); // the first code the fixed randomness below would make
+    start(data);
+    const realRandom = crypto.getRandomValues;
+    let n = 0;
+    crypto.getRandomValues = a => { a.fill(n++ === 0 ? 0 : 5); return a; }; // the first try spells ASHAKAAA, later tries differ
+    try { await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Asha Kulkarni' }), body: {} }); } finally { crypto.getRandomValues = realRandom; }
+    const code = user('uid-asha').referral_code;
+    assert.match(code, CODE);
+    assert.notEqual(code, 'ASHAKAAA');
+    assert.ok(n >= 2, 'a second code was tried after the clash');
+  });
+  test('sync saves referred_by_uid when a valid referred_by_code is sent, ignoring case', async () => {
+    start(referrerSeed());
+    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ name: 'Asha Kulkarni' }), body: { referred_by_code: ' meera7qk ' } });
+    assert.equal(r.status, 200);
+    assert.equal(user('uid-asha').referred_by_uid, 'uid-meera');
+    assert.deepEqual([r.body.profile.referred_by_uid, r.body.profile.has_referrer], ['uid-meera', true]);
+    assert.equal(user('uid-meera').referred_by_uid, undefined, 'the referrer is not changed');
+    const read = await call('GET', '/api/me/profile');
+    assert.equal(read.body.profile.referred_by_uid, 'uid-meera');
+  });
+  test('an existing shopper without a referrer can still be referred on a later sign-in', async () => {
+    const data = referrerSeed();
+    start(data);
+    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-ravi' }), body: { referred_by_code: 'MEERA7QK' } });
+    assert.equal(r.body.profile.referred_by_uid, 'uid-meera');
+  });
+  test('self-referral is blocked, unknown or malformed codes are ignored, and referral_code alone is not a referrer', async () => {
+    start(referrerSeed());
+    await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-meera' }), body: { referred_by_code: 'MEERA7QK' } });
+    assert.equal(user('uid-meera').referred_by_uid, undefined, 'own code');
+    for (const body of [{ referred_by_code: 'NOSUCH99' }, { referred_by_code: '!!' }, { referred_by_code: 42 }, { referred_by_code: '' }, { referral_code: 'MEERA7QK' }]) {
+      const r = await call('POST', '/api/me/sync', { body });
+      assert.equal(r.status, 200, JSON.stringify(body));
+      assert.equal(user('uid-asha').referred_by_uid, undefined, JSON.stringify(body));
+      assert.equal(r.body.profile.has_referrer, false);
+    }
+  });
+  test('an existing referred_by_uid is never overwritten', async () => {
+    const data = referrerSeed();
+    data.users.push({ firebase_uid: 'uid-other', full_name: 'Other', referral_code: 'OTHER8XZ' });
+    data.users.find(u => u.firebase_uid === 'uid-ravi').referred_by_uid = 'uid-meera';
+    start(data);
+    const r = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-ravi' }), body: { referred_by_code: 'OTHER8XZ' } });
+    assert.equal(r.status, 200);
+    assert.equal(user('uid-ravi').referred_by_uid, 'uid-meera');
+    assert.equal(r.body.profile.referred_by_uid, 'uid-meera');
+  });
+  test('shoppers cannot set referred_by_uid or referral_code through sync or profile edits', async () => {
+    start(referrerSeed());
+    await call('POST', '/api/me/sync', { body: { referred_by_uid: 'uid-meera' } });
+    assert.equal(user('uid-asha').referred_by_uid, undefined);
+    const code = user('uid-asha').referral_code;
+    await call('PATCH', '/api/me/profile', { body: { full_name: 'Asha', referred_by_uid: 'uid-meera', referral_code: 'HACK22' } });
+    assert.equal(user('uid-asha').referred_by_uid, undefined);
+    assert.equal(user('uid-asha').referral_code, code);
   });
 });
 
@@ -438,6 +529,26 @@ describe('WhatsApp enquiry', () => {
   });
   test('other sites still can’t call it', async () => {
     assert.equal((await post(enquiry(), 'https://evil.example')).status, 403);
+  });
+  test('a signed-in shopper’s WhatsApp enquiry is saved with their verified firebase_uid', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const real = globalThis.fetch;
+    globalThis.fetch = (input, init) => String(input).startsWith('https://www.googleapis.com/') ? tokens.fetchKeys(input) : real(input, init);
+    try {
+      const send = (token, body) => app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', ...(token && { authorization: 'Bearer ' + token }) }, body: JSON.stringify(body) }));
+      assert.equal((await send(tokens.mint({ sub: 'uid-ravi' }), enquiry())).status, 200);
+      assert.equal(ingest[0].body.data.firebase_uid, 'uid-ravi');
+      // A firebase_uid typed into the body is ignored, signed in or not.
+      assert.equal((await send(null, enquiry({ firebase_uid: 'uid-ravi' }))).status, 200);
+      assert.equal('firebase_uid' in ingest[1].body.data, false);
+      assert.equal((await send(tokens.mint({ sub: 'uid-asha' }), enquiry({ firebase_uid: 'uid-ravi' }))).status, 200);
+      assert.equal(ingest[2].body.data.firebase_uid, 'uid-asha');
+      // A bad token doesn't stop the order; it is recorded without firebase_uid.
+      const bad = await send(tokens.mint({ sub: 'uid-ravi', exp: Math.floor(Date.now() / 1000) - 10 }), enquiry());
+      assert.equal(bad.status, 200);
+      assert.equal('firebase_uid' in ingest[3].body.data, false);
+    } finally { globalThis.fetch = real; }
   });
   test('EXEQRA_ORDER_INGESTION_TOKEN and EXEQRA_ORDER_INGESTION_URL are accepted as names too', async () => {
     const url = await startIngest();

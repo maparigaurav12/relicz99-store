@@ -38,7 +38,9 @@ const show = ({ data: d }) => ({
   phone: d.phone || '',
   default_pincode: d.default_pincode || '',
   birthday: d.birthday ? String(d.birthday).slice(0, 10) : '',
-  referral_code: d.referral_code || ''
+  referral_code: d.referral_code || '',
+  referred_by_uid: d.referred_by_uid || '',
+  has_referrer: Boolean(d.referred_by_uid)
 });
 
 async function own(db, uid) {
@@ -57,6 +59,33 @@ function inTurn(uid, work) {
 const filled = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v));
 const stamp = () => new Date().toISOString();
 
+// Referral codes: uppercase letters and digits, easy to read out (no 0/O or 1/I), 6 to 10 characters, such as SHUBH4K2.
+const CODE_LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const suffix = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => CODE_LETTERS[b % CODE_LETTERS.length]).join('');
+export function makeReferralCode(name, extra = 0) {
+  const stem = String(name || '').normalize('NFKD').replace(/[^A-Za-z]/g, '').toUpperCase().slice(0, 5);
+  const base = stem.length >= 2 ? stem : 'RELIC';
+  return (base + suffix(Math.max(3, 6 - base.length) + extra)).slice(0, 10);
+}
+const codeOf = v => String(v ?? '').trim().toUpperCase().replace(/\s+/g, '');
+const blank = v => !String(v ?? '').trim();
+
+// A code nobody else in Users has. Later tries add more random characters, so clashes stay rare.
+async function freeReferralCode(db, name) {
+  for (let i = 0; i < 6; i++) {
+    const code = makeReferralCode(name, Math.min(i, 2));
+    const taken = await db.list('users', { referral_code: code }, { ignoreCase: true });
+    if (!taken?.length) return code;
+  }
+  return null;
+}
+
+// The code of the friend who sent this shopper, from referred_by_code. Anything that isn't a code is ignored.
+function referredByCode(body) {
+  const code = typeof body?.referred_by_code === 'string' ? codeOf(body.referred_by_code) : '';
+  return /^[A-Z0-9][A-Z0-9_-]{1,23}$/.test(code) ? code : '';
+}
+
 // Makes the shopper's Users record the first time, through the Users Collection Ingest (upsert by firebase_uid).
 // Later it only fills gaps, so it never undoes an edit the shopper made.
 export const ensureUser = (db, auth, details = {}) => inTurn(auth.uid, async () => {
@@ -64,10 +93,12 @@ export const ensureUser = (db, auth, details = {}) => inTurn(auth.uid, async () 
   const record = await own(db, auth.uid);
   if (!record) {
     const now = stamp();
-    await db.upsertUser({ firebase_uid: auth.uid, ...first, ...filled({ email: auth.email, display_name: tidy(auth.name || '').slice(0, 100) }), created_at: now, updated_at: now });
+    const referral_code = await freeReferralCode(db, first.full_name || auth.name);
+    await db.upsertUser({ firebase_uid: auth.uid, ...first, ...filled({ email: auth.email, display_name: tidy(auth.name || '').slice(0, 100) }), ...(referral_code && { referral_code }), created_at: now, updated_at: now });
   } else {
     const changes = Object.fromEntries(Object.entries(first).filter(([k]) => !record.data[k]));
     if (auth.email && auth.email !== record.data.email) changes.email = auth.email;
+    if (blank(record.data.referral_code)) { const code = await freeReferralCode(db, record.data.full_name || first.full_name || auth.name); if (code) changes.referral_code = code; }
     if (!Object.keys(changes).length) return record;
     await db.upsertUser({ firebase_uid: auth.uid, ...changes, updated_at: stamp() });
   }
@@ -103,8 +134,25 @@ async function walletFor(db, uid) {
 }
 const withWallet = async (db, uid, profile) => { const wallet = await walletFor(db, uid); return { profile, ...(wallet && { wallet }) }; };
 
+// Saves who referred this shopper, once: an existing referred_by_uid is never replaced, unknown codes and your own code are ignored.
+async function attribute(db, auth, record, code) {
+  if (!record || !blank(record.data.referred_by_uid)) return record;
+  return inTurn(auth.uid, async () => {
+    const current = (await own(db, auth.uid)) || record;
+    if (!blank(current.data.referred_by_uid)) return current;
+    const found = await db.list('users', { referral_code: code }, { ignoreCase: true });
+    const referrer = (found || []).find(r => codeOf(r.data.referral_code) === code && typeof r.data.firebase_uid === 'string' && r.data.firebase_uid.trim());
+    if (!referrer || referrer.data.firebase_uid === auth.uid) return current;
+    await db.upsertUser({ firebase_uid: auth.uid, referred_by_uid: referrer.data.firebase_uid, updated_at: stamp() });
+    return (await own(db, auth.uid)) || { ...current, data: { ...current.data, referred_by_uid: referrer.data.firebase_uid } };
+  });
+}
+
 export async function sync({ db, auth, request }) {
-  const record = await ensureUser(db, auth, readDetails(await readJSON(request)));
+  const body = await readJSON(request);
+  let record = await ensureUser(db, auth, readDetails(body));
+  const code = referredByCode(body);
+  if (code) record = await attribute(db, auth, record, code);
   return { status: 200, body: await withWallet(db, auth.uid, show(record)) };
 }
 export async function read({ db, auth }) {

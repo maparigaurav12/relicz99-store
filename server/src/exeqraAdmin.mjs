@@ -49,7 +49,9 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, us
 
   return {
     // Records whose fields equal `where` (a list means "one of"), or null when the collection doesn't exist yet.
-    async list(name, where) {
+    // `ignoreCase` is for codes people type or share, such as referral codes; Firebase ids keep the exact check.
+    async list(name, where, { ignoreCase = false } = {}) {
+      const fold = v => ignoreCase ? String(v).trim().toUpperCase() : v;
       const wanted = Object.entries(where).map(([k, v]) => [k, [v].flat()]);
       if (!wanted.length || wanted.some(([, v]) => !v.length || v.some(x => typeof x !== 'string' || !x.trim()))) throw new Error('list("' + name + '") needs a value for every filter'); // EXEQRA ignores an empty filter and would return everyone's records
       const id = await idOf(name);
@@ -78,7 +80,7 @@ export function createExeqraAdmin({ baseUrl, token, workspaceId, collections, us
         if (batch.length < PAGE) break;
       }
       // EXEQRA compares text without upper and lower case, but Firebase ids that differ only in case are different people. So every record is checked again.
-      return records.filter(r => wanted.every(([k, v]) => v.includes(r.data?.[k])));
+      return records.filter(r => wanted.every(([k, v]) => v.some(x => fold(x) === fold(r.data?.[k] ?? ''))));
     },
     create: async (name, data) => (await call('POST', await at(name), { body: { data } })).record,
     // EXEQRA replaces the whole record on PATCH, so the fields that aren't changing are sent back too.

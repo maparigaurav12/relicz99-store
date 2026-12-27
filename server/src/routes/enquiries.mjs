@@ -2,6 +2,7 @@
 // The ingest token stays on the server: it is read from EXEQRA_ORDER_INGEST_TOKEN and never sent to, or logged for, the browser.
 // Shared by the standalone server (server/src/app.mjs) and the Vercel function (api/whatsapp-enquiry.js). No packages needed.
 import { HttpError, createLimiter, originAllowed, readJSON } from '../http.mjs';
+import { createFirebaseVerifier } from '../auth.mjs';
 
 export const DEFAULT_WORKFLOW_URL = 'https://api.exeqra.com/api/ingest/workflows/wka_ab3b957ff55ad217';
 const MAX_ITEMS = 20, MAX_QUANTITY = 100, MAX_PRICE = 10_000_000;
@@ -94,6 +95,17 @@ export function buildEnquiry(body, now = new Date()) {
   } };
 }
 
+// The signed-in shopper's Firebase id, checked from their ID token, so the order can be matched to their Users record
+// (the referral bonus workflow does this). A firebase_uid in the body is never trusted. Signed out, or a token that
+// doesn't check out, the order is recorded exactly as before, without firebase_uid.
+let verifier, verifierFor = '';
+async function signedInUid(request, env, fetchImpl) {
+  const token = /^Bearer ([^\s]+)$/.exec(request.headers.get('authorization') || '')?.[1];
+  const projectId = ['FIREBASE_PROJECT_ID', 'NEXT_PUBLIC_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_PROJECT_ID', 'PUBLIC_FIREBASE_PROJECT_ID'].flatMap(n => [env[n], process.env[n]]).find(v => typeof v === 'string' && v.trim())?.trim();
+  if (!token || !projectId) return '';
+  if (!verifier || verifierFor !== projectId || fetchImpl !== globalThis.fetch) { verifier = createFirebaseVerifier({ projectId, fetch: fetchImpl }); verifierFor = projectId; }
+  try { return (await verifier(token)).uid || ''; } catch { return ''; }
+}
 const limit = createLimiter(20); // each visitor may record 20 enquiries a minute, per running copy
 
 // Answers POST /api/whatsapp-enquiry. `checkOrigin` is for hosts that don't check origins themselves (Vercel).
@@ -109,12 +121,14 @@ export async function recordEnquiry(request, { env = process.env, fetch = global
     if (!ok) return Response.json({ error: { code: 'origin', message: 'This site can’t use this server.' } }, { status: 403, headers });
     headers['access-control-allow-origin'] = origin;
   }
-  if (checkOrigin && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type', 'access-control-max-age': '600' } });
+  if (checkOrigin && request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'POST, OPTIONS', 'access-control-allow-headers': 'Content-Type, Authorization', 'access-control-max-age': '600' } });
 
   try {
     if (request.method !== 'POST') throw new HttpError(405, 'method', 'Not allowed.');
     const body = await readJSON(request);
     const enquiry = buildEnquiry(body);
+    const uid = await signedInUid(request, env, fetch);
+    if (uid) enquiry.data.firebase_uid = uid;
     const token = env.EXEQRA_ORDER_INGEST_TOKEN?.trim() || env.EXEQRA_ORDER_INGESTION_TOKEN?.trim(); // the owner named it EXEQRA_ORDER_INGESTION_TOKEN in Vercel
     if (!token) throw new HttpError(503, 'not_configured', 'Recording enquiries isn’t set up yet.');
     const url = env.EXEQRA_WHATSAPP_WORKFLOW_URL?.trim() || env.EXEQRA_ORDER_INGESTION_URL?.trim() || DEFAULT_WORKFLOW_URL;
