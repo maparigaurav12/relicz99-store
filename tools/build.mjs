@@ -134,7 +134,7 @@ function shell({ path: pagePath, root = '../'.repeat(pagePath.split('/').length 
   const nav = cls => PRIMARY_NAV.map(([href, label]) => '<a href="' + root + href + '"' + (active === href ? ' aria-current="page"' : section === href ? ' aria-current="true"' : '') + (href === 'matchday-specials/' ? ' class="nav-matchday"' : cls ? ' class="' + cls + '"' : '') + '>' + label + '</a>').join('');
   return '<!DOCTYPE html>\n<html lang="en-IN" data-root="' + root + '">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n' + ga4Tag +
     '<title>' + esc(title) + '</title>\n<meta name="description" content="' + esc(description) + '">\n' +
-    (noindex ? '<meta name="robots" content="noindex">\n' : '<link rel="canonical" href="' + canonical + '">\n') +
+    (noindex ? '<meta name="robots" content="' + (noindex === 'nofollow' ? 'noindex, nofollow' : 'noindex') + '">\n' : '<link rel="canonical" href="' + canonical + '">\n') +
     '<meta property="og:site_name" content="' + esc(store.brandName) + '">\n<meta property="og:type" content="' + type + '">\n<meta property="og:title" content="' + esc(title) + '">\n<meta property="og:description" content="' + esc(description) + '">\n<meta property="og:url" content="' + canonical + '">\n<meta property="og:image" content="' + site + image + '">\n<meta property="og:locale" content="en_IN">\n<meta name="twitter:card" content="summary_large_image">\n' +
     '<meta name="theme-color" content="#100f0d">\n<link rel="icon" href="' + root + 'assets/icon.svg" type="image/svg+xml">\n<link rel="apple-touch-icon" href="' + root + 'assets/icon-180.png">\n' +
     '<link rel="preload" href="' + root + 'assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>\n' + preload +
@@ -391,6 +391,65 @@ for (const p of products) {
     '</div>';
   add('matchday-specials/', shell({ path: 'matchday-specials/', script: 'matchday', active: 'matchday-specials/', title: 'Matchday Specials: 15% Off Team Jerseys for Big Fixtures | ' + store.brandName, description: 'Choose your side. Wear your colours. Matchday Specials from ' + store.brandName + ': 15% off selected team jerseys while each match campaign is live. Pick your team, choose your size and order on WhatsApp.', main,
     jsonld: [crumbLD([['Home', ''], ['Matchday Specials', 'matchday-specials/']]), { '@type': 'CollectionPage', name: 'Matchday Specials', url: site + 'matchday-specials/', description: 'Matchday offers on selected team jerseys from ' + store.brandName + '.' }] }));
+}
+
+
+/* Admin: Matchday Campaigns ------------------------------------------------ */
+{ // Private console for admins (Users.role === 'admin'). Not indexed, not in the sitemap, not linked from the navigation.
+  const signin = '<div class="signin hub-signin adm-signin" data-admin-state="out" hidden><div class="signin-why"><p class="hub-kicker">Relicz99 admin</p><h1 class="big" tabindex="-1">Sign in to admin</h1><p>Matchday Campaigns are managed here. Sign in with an admin account to continue.</p><p role="status" data-say="out"></p></div>' +
+    '<div class="signin-ways hub-card"><h2 class="hub-card-title">Welcome</h2><button type="button" class="btn btn-line btn-full" data-google>' + googleMark + '<span data-label>Continue with Google</span></button><p class="error" role="alert" data-say="google"></p>' +
+    '<div class="pick-tabs" role="group" aria-label="Or sign in with"><button type="button" data-way="email" aria-pressed="true">Email link</button><button type="button" data-way="phone" aria-pressed="false">Phone</button></div>' +
+    '<div data-way-panel="email"><form data-email-form novalidate><p data-email-help>We’ll email you a link that signs you in. No password needed.</p>' + field('adm-email', 'email', 'Email', 'type="email" autocomplete="email" inputmode="email" maxlength="254"') + '<button class="btn btn-gold btn-full">Email me a link</button></form>' +
+      '<div class="signin-sent" data-link-sent tabindex="-1" hidden><p><strong>Check your email.</strong> We sent a sign-in link to <span data-sent-to></span>. Open it on this device. If you don’t see it, look in spam.</p><button type="button" class="link" data-link-again>Use another email or send again</button></div></div>' +
+    '<div data-way-panel="phone" hidden><form data-phone-form novalidate><p>We’ll text you a 6-digit code. Your operator’s SMS charges may apply.</p>' + field('adm-phone', 'phone', 'Mobile number', 'type="tel" autocomplete="tel" maxlength="20"', { before: plus91 }) + '<button class="btn btn-gold btn-full">Text me a code</button></form>' +
+      '<form data-code-form novalidate hidden><p>Enter the code we sent to <strong data-code-to></strong>.</p>' + field('adm-sms-code', 'code', '6-digit code', 'type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="7"') + '<p class="error" role="alert" data-say="code"></p><button class="btn btn-gold btn-full">Sign in</button><div class="signin-more"><button type="button" class="link" data-code-again>Send again</button><button type="button" class="link" data-code-back>Use another number</button></div></form><div data-robot-check></div></div>' +
+    '<p class="fine">Sign-in is run by Google’s Firebase. <a href="../help/#privacy">How we use your details</a></p></div></div>';
+  const main = '<div class="adm" data-admin>' +
+    '<div class="adm-wait" data-admin-state="loading"><p role="status">Checking your access…</p><noscript><p>Turn on JavaScript to use the admin console.</p></noscript></div>' +
+    signin +
+    '<section class="adm-denied" data-admin-state="denied" hidden><p class="hub-kicker">Relicz99 admin</p><h1 class="big" tabindex="-1">Admin access required</h1><p>You’re signed in as <strong data-denied-as></strong>, but this account isn’t an admin. Ask the store owner if you need access.</p><div class="ctas"><a class="btn" href="../">Back to the shop</a><button type="button" class="btn btn-line" data-sign-out>Sign out</button></div></section>' +
+    '<section class="adm-error" data-admin-state="error" hidden><h1 class="big">The admin console couldn’t load</h1><p class="error" role="alert" data-load-error></p><button type="button" class="btn btn-line" data-admin-retry>Try again</button></section>' +
+    '<section class="adm-console" data-admin-state="in" hidden aria-labelledby="adm-title">' +
+      '<header class="adm-head"><div><p class="hub-kicker">Relicz99 admin</p><h1 class="big" id="adm-title" tabindex="-1">Matchday Campaigns</h1><p class="adm-as">Signed in as <strong data-admin-as></strong></p></div><div class="adm-head-do"><button type="button" class="btn btn-gold" data-new-campaign>+ New Campaign</button><button type="button" class="hub-signout" data-sign-out>Sign out</button></div></header>' +
+      '<p class="adm-banner" role="alert" data-write-banner hidden></p><p class="adm-flash" role="status" data-flash hidden></p>' +
+      '<div class="adm-tools"><label class="adm-search">Search<input type="search" data-admin-search placeholder="Match, team, competition or coupon" autocomplete="off"></label>' +
+        '<div class="adm-filters" role="group" aria-label="Filter by status" data-admin-filters>' + ['ALL', 'ACTIVE', 'UPCOMING', 'CLOSED', 'CANCELLED'].map((s, i) => '<button type="button" data-status-filter="' + s + '" aria-pressed="' + (i === 0) + '">' + (s === 'ALL' ? 'All' : s[0] + s.slice(1).toLowerCase()) + ' <span data-count="' + s + '"></span></button>').join('') + '</div></div>' +
+      '<div class="adm-list" data-admin-list aria-live="polite"></div>' +
+    '</section>' +
+    '<dialog class="adm-drawer" data-admin-drawer aria-labelledby="adm-drawer-title"><form data-campaign-form novalidate>' +
+      '<div class="drawer-head"><h2 id="adm-drawer-title" data-drawer-title>New campaign</h2>' + closeBtn('Close campaign') + '</div>' +
+      '<div class="adm-form-body">' +
+        '<p class="adm-banner" role="alert" data-form-error hidden></p>' +
+        '<fieldset class="adm-fs"><legend>Match</legend><div class="adm-grid">' +
+          '<div class="field adm-wide"><label for="adm-title-in">Match title</label><input id="adm-title-in" name="match_title" maxlength="120" required><p class="error" data-error="match_title" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-slug">Slug <span data-slug-note>auto-generated from the title</span></label><input id="adm-slug" name="slug" maxlength="120" readonly><p class="error" data-error="slug" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-cid">Campaign id <span>optional</span></label><input id="adm-cid" name="campaign_id" maxlength="80" readonly><p class="error" data-error="campaign_id" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-home">Home team</label><input id="adm-home" name="home_team" maxlength="80" required><p class="error" data-error="home_team" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-away">Away team</label><input id="adm-away" name="away_team" maxlength="80" required><p class="error" data-error="away_team" role="alert"></p></div>' +
+          '<div class="field adm-wide"><label for="adm-comp">Competition</label><input id="adm-comp" name="competition" maxlength="80" list="adm-comps"><datalist id="adm-comps"><option value="Premier League"><option value="La Liga"><option value="Serie A"><option value="Bundesliga"><option value="Ligue 1"></datalist></div>' +
+        '</div></fieldset>' +
+        '<fieldset class="adm-fs"><legend>Schedule <span>India time (IST)</span></legend><div class="adm-grid">' +
+          '<div class="field"><label for="adm-kick">Kickoff (IST)</label><input id="adm-kick" name="kickoff_at" type="datetime-local" required><p class="error" data-error="kickoff_at" role="alert"></p></div>' +
+          '<div class="adm-default"><button type="button" class="btn btn-line" data-default-window>Default window (−5d / +1d IST)</button></div>' +
+          '<div class="field"><label for="adm-opens">Opens at (IST)</label><input id="adm-opens" name="opens_at" type="datetime-local" required><p class="error" data-error="opens_at" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-closes">Closes at (IST)</label><input id="adm-closes" name="closes_at" type="datetime-local" required><p class="error" data-error="closes_at" role="alert"></p></div>' +
+        '</div><label class="adm-check adm-cancel" data-cancel-row hidden><input type="checkbox" name="is_cancelled"> <span>Cancelled: hide this campaign and switch off its offer</span></label></fieldset>' +
+        '<fieldset class="adm-fs"><legend>Jerseys</legend><p class="adm-help">Pick the jerseys for each side. Stock counts are live from EXEQRA.</p><p class="error" data-error="products" role="alert"></p>' +
+          '<div class="adm-pickers"><div class="adm-picker" data-picker="home"><h3>Home side <span data-pick-count="home"></span></h3><input type="search" data-pick-search="home" placeholder="Search jerseys or teams" aria-label="Search home side jerseys" autocomplete="off"><ul class="adm-products" data-pick-list="home"></ul></div>' +
+          '<div class="adm-picker" data-picker="away"><h3>Away side <span data-pick-count="away"></span></h3><input type="search" data-pick-search="away" placeholder="Search jerseys or teams" aria-label="Search away side jerseys" autocomplete="off"><ul class="adm-products" data-pick-list="away"></ul></div></div></fieldset>' +
+        '<fieldset class="adm-fs"><legend>Coupon</legend>' +
+          '<div class="adm-modes" role="radiogroup" aria-label="Coupon"><label class="adm-check"><input type="radio" name="coupon_mode" value="new" checked> <span>Create new Matchday coupon</span></label><label class="adm-check"><input type="radio" name="coupon_mode" value="existing"> <span>Link existing coupon</span></label></div>' +
+          '<div class="adm-grid" data-coupon-new><div class="field"><label for="adm-code">Coupon code</label><input id="adm-code" name="coupon_code" maxlength="24" autocapitalize="characters" spellcheck="false"><p class="error" data-error="coupon_code" role="alert"></p></div>' +
+          '<div class="field"><label for="adm-pct">Discount %</label><input id="adm-pct" name="discount_value" type="number" min="1" max="100" step="1" value="15"><p class="error" data-error="discount_value" role="alert"></p></div>' +
+          '<div class="field adm-wide"><label for="adm-desc">Description <span>optional</span></label><input id="adm-desc" name="coupon_description" maxlength="240" placeholder="15% off eligible Matchday jerseys"></div>' +
+          '<p class="adm-help adm-wide">The coupon runs for the campaign window and covers the jerseys picked above.</p></div>' +
+          '<div class="field" data-coupon-existing hidden><label for="adm-coupon-pick">Existing coupon</label><select id="adm-coupon-pick" name="coupon_id"></select><p class="error" data-error="coupon" role="alert"></p></div>' +
+        '</fieldset>' +
+      '</div>' +
+      '<div class="adm-form-foot"><button type="button" class="btn btn-line" data-drawer-close>Cancel</button><button class="btn btn-gold" data-save><span data-label>Save campaign</span></button></div>' +
+    '</form></dialog>' +
+  '</div>';
+  add('admin/', shell({ path: 'admin/', script: 'admin', noindex: 'nofollow', title: 'Admin: Matchday Campaigns | ' + store.brandName, description: 'Relicz99 admin.', main }), false);
 }
 
 /* Account --------------------------------------------------------------- */

@@ -40,7 +40,9 @@ const show = ({ data: d }) => ({
   birthday: d.birthday ? String(d.birthday).slice(0, 10) : '',
   referral_code: d.referral_code || '',
   referred_by_uid: d.referred_by_uid || '',
-  has_referrer: Boolean(d.referred_by_uid)
+  has_referrer: Boolean(d.referred_by_uid),
+  // Access level from Users.role. Only "admin" is special; anything else (or missing) is a normal shopper.
+  role: String(d.role || '').trim().toLowerCase() === 'admin' ? 'admin' : 'user'
 });
 
 async function own(db, uid) {

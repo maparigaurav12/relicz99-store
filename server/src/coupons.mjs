@@ -4,6 +4,8 @@
 // Field names are EXEQRA's: coupon_id, code, coupon_type, creator_id, discount_type, discount_value, min_order_amount,
 // max_discount_amount, starts_at, ends_at, usage_limit, used_count, is_active, description.
 
+import { campaignsView, productsLinkView, fetchView, resolveCouponEligibility } from './matchdayRefs.mjs';
+
 export const COUPONS_VIEW = 'vw_7a7c74a0c03ab585';
 const CODE = /^[A-Z0-9][A-Z0-9_-]{1,23}$/;
 const round = n => Math.round(n * 100) / 100;
@@ -80,9 +82,23 @@ export async function resolveCoupon(body, { signedIn, subtotal, items = null, en
   let list;
   try { list = await fetchCoupons(env, fetch); } catch (e) { log('EXEQRA coupons view didn’t answer, so the enquiry is recorded without a coupon: ' + (e?.name || 'error')); return null; }
   for (const code of codes) {
-    const c = list.find(x => normaliseCode(x.code) === code);
+    let c = list.find(x => normaliseCode(x.code) === code);
+    if (c) c = await withMatchdayEligibility(c, env, fetch, log);
     const discount = discountFor(c, subtotal, now, items);
     if (discount) return { coupon_id: text(c.coupon_id), coupon_code: code, discount_amount: discount, ...(text(c.campaign_id) && { campaign_id: text(c.campaign_id) }) };
   }
   return null;
+}
+
+// Matchday coupons: which jerseys they cover comes from the normalized references. The campaign that references this coupon
+// (Matchday Campaigns.coupon_id) owns it, and its active Matchday Campaign Products links are the eligible jerseys.
+// The coupon's own eligible_product_ids is only used when that campaign has no active links, or the views can't be read.
+async function withMatchdayEligibility(c, env, fetch, log) {
+  try {
+    const [campaigns, mappings] = await Promise.all([fetchView(env, campaignsView(env), fetch), fetchView(env, productsLinkView(env), fetch)]);
+    return resolveCouponEligibility([c], campaigns, mappings)[0];
+  } catch (e) {
+    log('EXEQRA matchday references didn’t answer, so the coupon’s own eligible jerseys are used: ' + (e?.name || 'error'));
+    return c;
+  }
 }

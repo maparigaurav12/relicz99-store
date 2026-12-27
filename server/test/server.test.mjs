@@ -764,7 +764,7 @@ describe('Matchday Specials campaigns', () => {
       process.env.EXEQRA_MATCHDAY_VIEW = '';
       const live = await call('GET', '/api/matchday', { token: null });
       assert.equal(live.body.configured, true); // default view key is the live Public Matchday Campaigns view
-      assert.match(asked[1], /vw_af603cf8cd3005e0/);
+      assert.ok(asked.some(u => /vw_af603cf8cd3005e0/.test(u)), asked.join(' ')); // campaigns, product links and coupons are read in parallel
       assert.equal((await call('POST', '/api/matchday', { token: null })).status, 405);
     } finally { globalThis.fetch = realFetch; if (before === undefined) delete process.env.EXEQRA_MATCHDAY_VIEW; else process.env.EXEQRA_MATCHDAY_VIEW = before; }
   });
@@ -844,5 +844,235 @@ describe('Matchday coupons', () => {
       await send(signed(), [MU, INDIA], { coupon_code: 'WELCOME5' });
       assert.equal(ingest[2].data.discount_amount, Math.round(3697 * 0.05));
     } finally { done(); }
+  });
+});
+
+describe('Normalized Matchday references', () => {
+  const D = 864e5;
+  const campaigns = [
+    { data: { campaign_id: 'MC-A', slug: 'a', match_title: 'A vs B', home_team: 'A', away_team: 'B', kickoff_at: new Date(Date.now() + D).toISOString(), opens_at: new Date(Date.now() - D).toISOString(), closes_at: new Date(Date.now() + 3 * D).toISOString(), home_product_ids: 'LEGACY-H', away_product_ids: 'LEGACY-A', eligible_product_ids: 'LEGACY-H,LEGACY-A', coupon_code: 'LEGACYCODE', discount_percentage: 10, coupon_id: 'cpn_new', is_cancelled: false } },
+    { data: { campaign_id: 'MC-B', slug: 'b', match_title: 'C vs D', home_team: 'C', away_team: 'D', kickoff_at: new Date(Date.now() + D).toISOString(), opens_at: new Date(Date.now() - D).toISOString(), closes_at: new Date(Date.now() + 3 * D).toISOString(), home_product_ids: 'R99-P020', coupon_code: 'ONLYLEGACY', discount_percentage: 12, is_cancelled: false } }
+  ];
+  const mappings = [
+    { data: { mapping_id: 'MC-A__R99-P001', campaign_id: 'MC-A', product_id: 'R99-P001', side: 'HOME', is_active: true } },
+    { data: { mapping_id: 'MC-A__R99-P002', campaign_id: 'MC-A', product_id: 'R99-P002', side: 'AWAY', is_active: true } },
+    { data: { mapping_id: 'MC-A__R99-P003', campaign_id: 'MC-A', product_id: 'R99-P003', side: 'AWAY', is_active: false } },
+    { data: { mapping_id: 'MC-B__R99-P020', campaign_id: 'MC-B', product_id: 'R99-P020', side: 'HOME', is_active: false } }
+  ];
+  const coupons = [{ data: { coupon_id: 'cpn_new', code: 'NEWCODE15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, is_active: true } }];
+
+  test('product links and coupon_id -> Coupons win over the legacy text fields; legacy is used only without active links', async () => {
+    const { resolveCampaigns } = await import('../src/matchdayRefs.mjs');
+    const [a, b] = resolveCampaigns(campaigns, mappings, coupons).map(r => r.data);
+    assert.deepEqual([a.home_product_ids, a.away_product_ids, a.eligible_product_ids], ['R99-P001', 'R99-P002', 'R99-P001,R99-P002']);
+    assert.equal(a.coupon_code, 'NEWCODE15');
+    assert.equal(a.discount_percentage, 15);
+    assert.equal(a.coupon.code, 'NEWCODE15');
+    // MC-B only has an inactive link, so its legacy fields stay.
+    assert.equal(b.home_product_ids, 'R99-P020');
+    assert.equal(b.coupon_code, 'ONLYLEGACY');
+    assert.equal(b.discount_percentage, 12);
+  });
+
+  test('GET /api/matchday reads campaigns, product links and coupons in parallel and answers with resolved references', async () => {
+    const realFetch = globalThis.fetch, asked = [];
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://www.googleapis.com/')) return tokens.fetchKeys(input);
+      if (url.includes('/api/public/views/')) {
+        asked.push(url);
+        const body = url.includes('vw_56be3ba36dec0f0a') ? mappings : url.includes('vw_7a7c74a0c03ab585') ? coupons : campaigns;
+        return Promise.resolve(Response.json({ records: body, total: body.length }));
+      }
+      return realFetch(input, init);
+    };
+    try {
+      const r = await call('GET', '/api/matchday', { token: null });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      for (const v of ['vw_af603cf8cd3005e0', 'vw_56be3ba36dec0f0a', 'vw_7a7c74a0c03ab585']) assert.ok(asked.some(u => u.includes(v)), v + ' ' + asked.join(' '));
+      const a = r.body.active.find(c => c.campaign_id === 'MC-A');
+      assert.deepEqual(a.home_product_ids, ['R99-P001']);
+      assert.deepEqual(a.away_product_ids, ['R99-P002']);
+      assert.equal(a.coupon_code, 'NEWCODE15');
+      assert.equal(a.discount_percentage, 15);
+      assert.equal(a.coupon_id, 'cpn_new');
+    } finally { globalThis.fetch = realFetch; }
+  });
+
+  test('a Matchday coupon discounts the jerseys linked in Matchday Campaign Products, not its own stale eligible_product_ids', async () => {
+    const { resolveCoupon } = await import('../src/coupons.mjs');
+    const stale = [{ coupon_id: 'cpn_new', code: 'NEWCODE15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, is_active: true, eligible_product_ids: 'R99-P099', campaign_id: 'MC-A' }];
+    const fetchImpl = async input => {
+      const url = String(input);
+      const body = url.includes('vw_56be3ba36dec0f0a') ? mappings : url.includes('vw_7a7c74a0c03ab585') ? stale : campaigns.map(c => c.data);
+      return Response.json({ records: body.map(d => d.data ? d : { data: d }), total: body.length });
+    };
+    const linked = await resolveCoupon({ coupon_code: 'NEWCODE15' }, { signedIn: true, subtotal: 1199, items: [{ product_id: 'R99-P002', line_total: 1199 }], fetch: fetchImpl });
+    assert.equal(linked?.discount_amount, 180);
+    const staleOnly = await resolveCoupon({ coupon_code: 'NEWCODE15' }, { signedIn: true, subtotal: 1199, items: [{ product_id: 'R99-P099', line_total: 1199 }], fetch: fetchImpl });
+    assert.equal(staleOnly, null);
+  });
+});
+
+describe('Admin role and /api/admin/matchday', () => {
+  const TOKENS = { EXEQRA_COUPONS_INGEST_TOKEN: 'coupons-write-test', EXEQRA_MATCHDAY_CAMPAIGNS_INGEST_TOKEN: 'campaigns-write-test', EXEQRA_MATCHDAY_PRODUCTS_INGEST_TOKEN: 'products-write-test' };
+  const saved = {};
+  let writes, realFetch, campaigns, mappings, coupons;
+  const D = 864e5;
+  const users = () => ({ ...seed(), users: [
+    { firebase_uid: 'uid-admin', email: 'admin@example.com', role: 'admin' },
+    { firebase_uid: 'uid-shopper', email: 'shopper@example.com', role: 'user' },
+    { firebase_uid: 'uid-norole', email: 'norole@example.com' }
+  ] });
+  beforeEach(() => {
+    for (const k of Object.keys(TOKENS)) { saved[k] = process.env[k]; process.env[k] = TOKENS[k]; }
+    writes = [];
+    campaigns = [{ data: { campaign_id: 'MC-EVE-MCI-20261229', slug: 'everton-vs-manchester-city', match_title: 'Everton vs Manchester City', home_team: 'Everton', away_team: 'Manchester City', competition: 'Premier League', kickoff_at: new Date(Date.now() + 2 * D).toISOString(), opens_at: new Date(Date.now() - D).toISOString(), closes_at: new Date(Date.now() + 4 * D).toISOString(), coupon_id: 'cpn_city15', coupon_code: 'CITY15', discount_percentage: 15, is_cancelled: false } },
+      { data: { campaign_id: 'MC-OLD', slug: 'old', match_title: 'Old vs Match', home_team: 'Old', away_team: 'Match', kickoff_at: new Date(Date.now() - 20 * D).toISOString(), is_cancelled: true } }];
+    mappings = [
+      { data: { mapping_id: 'MC-EVE-MCI-20261229__R99-P004', campaign_id: 'MC-EVE-MCI-20261229', product_id: 'R99-P004', side: 'AWAY', is_active: true } },
+      { data: { mapping_id: 'MC-EVE-MCI-20261229__R99-P006', campaign_id: 'MC-EVE-MCI-20261229', product_id: 'R99-P006', side: 'HOME', is_active: true } }
+    ];
+    coupons = [{ data: { coupon_id: 'cpn_city15', code: 'CITY15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, is_active: true, campaign_id: 'MC-EVE-MCI-20261229' } }, { data: { coupon_id: 'cpn_welcome5', code: 'WELCOME5', coupon_type: 'GENERAL', discount_type: 'PERCENTAGE', discount_value: 5, is_active: true } }];
+    realFetch = globalThis.fetch;
+    globalThis.fetch = async (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://www.googleapis.com/')) return tokens.fetchKeys(input);
+      if (url.includes('/api/ingest/collections/')) { writes.push({ url, auth: new Headers(init?.headers).get('authorization'), body: JSON.parse(init.body) }); return Response.json({ ok: true }); }
+      if (url.includes('/api/public/views/')) {
+        const body = url.includes('vw_56be3ba36dec0f0a') ? mappings : url.includes('vw_7a7c74a0c03ab585') ? coupons
+          : url.includes('vw_94af1a337383c8e5') ? [{ data: { product_id: 'R99-P004', product_name: 'Manchester City 26/27', team_name: 'Manchester City', selling_price: 1199, available_stock: 50, is_active: true } }, { data: { product_id: 'R99-P006', product_name: 'Everton 26/27', team_name: 'Everton', selling_price: 1199, is_active: true } }, { data: { product_id: 'R99-P001', product_name: 'Manchester United 26/27', team_name: 'Manchester United', selling_price: 1199, is_active: true } }]
+          : url.includes('vw_c8c1f06ab453923b') ? [{ data: { product_id: 'R99-P004', size: 'M', available_quantity: 10, is_active: true } }, { data: { product_id: 'R99-P001', size: 'M', available_quantity: 0, is_active: true } }]
+          : campaigns;
+        return Response.json({ records: body, total: body.length });
+      }
+      return realFetch(input, init);
+    };
+    start(users());
+  });
+  after(() => { globalThis.fetch = realFetch; });
+  const restore = () => { for (const k of Object.keys(TOKENS)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; } };
+  const admin = () => tokens.mint({ sub: 'uid-admin', email: 'admin@example.com', email_verified: true });
+  const shopper = () => tokens.mint({ sub: 'uid-shopper', email: 'shopper@example.com', email_verified: true });
+  const newCampaign = (extra = {}) => ({
+    match_title: 'Chelsea vs Arsenal', home_team: 'Chelsea', away_team: 'Arsenal', competition: 'Premier League',
+    kickoff_at: '2027-01-10T20:00', opens_at: '2027-01-05T20:00', closes_at: '2027-01-11T23:59',
+    home_product_ids: [], away_product_ids: ['R99-P004'], coupon: { mode: 'new', code: 'CHELSEAARS15', discount_value: 15 }, ...extra
+  });
+
+  test('profile answers include role, and login sync never writes role', async () => {
+    try {
+      const a = await call('GET', '/api/me', { token: admin() });
+      assert.equal(a.status, 200, JSON.stringify(a.body));
+      assert.equal(a.body.profile.role, 'admin');
+      const s = await call('POST', '/api/me/sync', { token: shopper(), body: { role: 'admin' } });
+      assert.equal(s.body.profile.role, 'user');
+      const n = await call('POST', '/api/me/sync', { token: tokens.mint({ sub: 'uid-norole' }), body: {} });
+      assert.equal(n.body.profile.role, 'user');
+      for (const c of ingests()) assert.equal('role' in (c.body?.records?.[0] || c.body || {}), false, JSON.stringify(c.body));
+      assert.equal(user('uid-admin').role, 'admin');
+    } finally { restore(); }
+  });
+
+  test('GET/POST/PUT /api/admin/matchday: 401 signed out, 403 role user, 200 role admin', async () => {
+    try {
+      for (const method of ['GET', 'POST', 'PUT']) {
+        assert.equal((await call(method, '/api/admin/matchday', { token: null, body: method === 'GET' ? undefined : newCampaign() })).status, 401, method + ' signed out');
+        assert.equal((await call(method, '/api/admin/matchday', { token: 'a.b.c', body: method === 'GET' ? undefined : newCampaign() })).status, 401, method + ' bad token');
+        const denied = await call(method, '/api/admin/matchday', { token: shopper(), body: method === 'GET' ? undefined : newCampaign() });
+        assert.equal(denied.status, 403, method + ' shopper');
+        assert.equal(denied.body.campaigns, undefined);
+        assert.equal((await call(method, '/api/admin/matchday', { token: tokens.mint({ sub: 'uid-norole' }), body: method === 'GET' ? undefined : newCampaign() })).status, 403, method + ' no role');
+      }
+      assert.equal(writes.length, 0, 'nothing is written for non-admins');
+      const r = await call('GET', '/api/admin/matchday', { token: admin() });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(r.body.user, { email: 'admin@example.com', role: 'admin' });
+      assert.deepEqual(r.body.campaigns.map(c => [c.campaign_id, c.status]), [['MC-EVE-MCI-20261229', 'ACTIVE'], ['MC-OLD', 'CANCELLED']]);
+      assert.deepEqual(r.body.campaigns[0].away_product_ids, ['R99-P004']);
+      assert.deepEqual(r.body.campaigns[0].home_product_ids, ['R99-P006']);
+      assert.equal(r.body.products.find(p => p.product_id === 'R99-P004').available_stock, 10);
+      assert.equal(r.body.products.find(p => p.product_id === 'R99-P001').in_stock, false);
+      assert.equal(r.body.coupons.length, 2);
+      assert.equal(r.body.write_configured, true);
+      assert.equal(JSON.stringify(r.body).includes('write-test'), false, 'tokens never reach the browser');
+    } finally { restore(); }
+  });
+
+  test('POST creates coupon, then campaign with coupon_id, then product links; IST form times are stored as UTC', async () => {
+    try {
+      const r = await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ home_product_ids: ['R99-P006'] }) });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(writes.map(w => w.url.split('/').pop()), ['ck_e5b2dd3ba98900ec', 'ck_04ef4b648a964e89', 'ck_a5a21848510100b5']);
+      assert.deepEqual(writes.map(w => w.auth), ['Bearer coupons-write-test', 'Bearer campaigns-write-test', 'Bearer products-write-test']);
+      const coupon = writes[0].body.records[0], camp = writes[1].body.records[0], links = writes[2].body.records;
+      assert.equal(coupon.code, 'CHELSEAARS15');
+      assert.equal(coupon.coupon_type, 'MATCHDAY');
+      assert.equal(coupon.starts_at, '2027-01-05T14:30:00.000Z');
+      assert.equal(camp.kickoff_at, '2027-01-10T14:30:00.000Z');
+      assert.equal(camp.closes_at, '2027-01-11T18:29:00.000Z');
+      assert.equal(camp.coupon_id, coupon.coupon_id);
+      assert.equal(camp.slug, 'chelsea-vs-arsenal');
+      assert.equal(camp.campaign_id, 'MC-CHE-ARS-20270110');
+      assert.deepEqual(links.map(l => [l.mapping_id, l.side, l.is_active]), [['MC-CHE-ARS-20270110__R99-P006', 'HOME', true], ['MC-CHE-ARS-20270110__R99-P004', 'AWAY', true]]);
+    } finally { restore(); }
+  });
+
+  test('POST rejects duplicates, missing jerseys and bad dates', async () => {
+    try {
+      assert.equal((await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ slug: 'everton-vs-manchester-city' }) })).status, 400);
+      assert.equal((await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ away_product_ids: [] }) })).status, 400);
+      assert.equal((await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ kickoff_at: 'not a date' }) })).status, 400);
+      assert.equal((await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ coupon: { mode: 'new', code: 'CITY15' } }) })).status, 400);
+      assert.equal(writes.length, 0);
+    } finally { restore(); }
+  });
+
+  test('PUT updates the campaign and switches removed product links off with is_active false', async () => {
+    try {
+      const r = await call('PUT', '/api/admin/matchday', { token: admin(), body: newCampaign({
+        campaign_id: 'MC-EVE-MCI-20261229', match_title: 'Everton vs Manchester City', home_team: 'Everton', away_team: 'Manchester City',
+        home_product_ids: ['R99-P006'], away_product_ids: ['R99-P001'], is_cancelled: false,
+        coupon: { mode: 'new', code: 'CITY15', discount_value: 20 }
+      }) });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(writes.map(w => w.url.split('/').pop()), ['ck_e5b2dd3ba98900ec', 'ck_04ef4b648a964e89', 'ck_a5a21848510100b5']);
+      assert.equal(writes[0].body.records[0].coupon_id, 'cpn_city15');
+      assert.equal(writes[0].body.records[0].discount_value, 20);
+      assert.equal(writes[1].body.records[0].slug, 'everton-vs-manchester-city');
+      const links = writes[2].body.records;
+      assert.deepEqual(links.find(l => l.product_id === 'R99-P004'), { mapping_id: 'MC-EVE-MCI-20261229__R99-P004', campaign_id: 'MC-EVE-MCI-20261229', product_id: 'R99-P004', side: 'AWAY', is_active: false });
+      assert.equal(links.find(l => l.product_id === 'R99-P001').is_active, true);
+      assert.equal(links.find(l => l.product_id === 'R99-P006').side, 'HOME');
+      const missing = await call('PATCH', '/api/admin/matchday', { token: admin(), body: newCampaign({ campaign_id: 'MC-NOPE' }) });
+      assert.equal(missing.status, 404);
+    } finally { restore(); }
+  });
+
+  test('linking an existing coupon skips the coupon write but keeps the reference order', async () => {
+    try {
+      const r = await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign({ coupon: { mode: 'existing', coupon_id: 'cpn_welcome5' } }) });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.deepEqual(writes.map(w => w.url.split('/').pop()), ['ck_04ef4b648a964e89', 'ck_a5a21848510100b5']);
+      assert.equal(writes[0].body.records[0].coupon_id, 'cpn_welcome5');
+      assert.equal(writes[0].body.records[0].coupon_code, 'WELCOME5');
+    } finally { restore(); }
+  });
+
+  test('missing write tokens answer 503 and name the missing environment variables', async () => {
+    try {
+      delete process.env.EXEQRA_MATCHDAY_PRODUCTS_INGEST_TOKEN;
+      process.env.EXEQRA_COUPONS_INGEST_TOKEN = '';
+      const r = await call('POST', '/api/admin/matchday', { token: admin(), body: newCampaign() });
+      assert.equal(r.status, 503, JSON.stringify(r.body));
+      assert.match(r.body.error.message, /EXEQRA_COUPONS_INGEST_TOKEN/);
+      assert.match(r.body.error.message, /EXEQRA_MATCHDAY_PRODUCTS_INGEST_TOKEN/);
+      assert.equal((await call('PUT', '/api/admin/matchday', { token: admin(), body: newCampaign({ campaign_id: 'MC-EVE-MCI-20261229' }) })).status, 503);
+      assert.equal(writes.length, 0);
+      const g = await call('GET', '/api/admin/matchday', { token: admin() });
+      assert.equal(g.status, 200);
+      assert.equal(g.body.write_configured, false);
+      assert.deepEqual(g.body.missing_write_env, ['EXEQRA_COUPONS_INGEST_TOKEN', 'EXEQRA_MATCHDAY_PRODUCTS_INGEST_TOKEN']);
+    } finally { restore(); }
   });
 });

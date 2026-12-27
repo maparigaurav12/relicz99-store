@@ -64,6 +64,53 @@ export function exeqraCoupon(record) {
     ...(limit > 0 && Number(d.used_count) >= limit && { usedUp: true })
   };
 }
+// Matchday coupons: the jerseys a code covers come from the normalized EXEQRA references. The campaign whose coupon_id
+// references the coupon owns it, and that campaign's active "Matchday Campaign Products" links are the eligible jerseys.
+// The coupon's own eligible_product_ids is only used when the campaign has no active links or the views can't be read.
+const exeqraConfig = (() => { try { return JSON.parse(document.getElementById('exeqra')?.textContent || 'null'); } catch { return null; } })();
+const viewUrl = key => exeqraConfig?.baseUrl && exeqraConfig.views?.[key] ? exeqraConfig.baseUrl.replace(/\/+$/, '') + '/api/public/views/' + encodeURIComponent(exeqraConfig.views[key]) + '/query' : '';
+const refText = v => {
+  if (Array.isArray(v)) return v.length ? refText(v[0]) : '';
+  if (v && typeof v === 'object') { const d = v.data && typeof v.data === 'object' ? v.data : v; return refText(d.coupon_id ?? d.campaign_id ?? d.product_id ?? d.value ?? d.id ?? ''); }
+  return typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+};
+const sameRef = (a, b) => Boolean(a && b) && String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+async function viewRecords(url) {
+  const all = [];
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(url, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json', ...(exeqraConfig.viewToken && { Authorization: 'Bearer ' + exeqraConfig.viewToken }) }, body: JSON.stringify({ page, limit: 100 }) });
+    if (!r.ok) throw new Error(r.status);
+    const data = await r.json(), records = Array.isArray(data?.records) ? data.records : [];
+    all.push(...records.map(x => x?.data || x).filter(x => x && typeof x === 'object'));
+    if (records.length < 100 || (Number.isFinite(data.total) && page * 100 >= data.total)) break;
+  }
+  return all;
+}
+let refsPromise;
+function matchdayRefs() {
+  const campaignsUrl = viewUrl('matchdayCampaigns'), linksUrl = viewUrl('matchdayCampaignProducts');
+  if (!campaignsUrl || !linksUrl) return Promise.resolve(null);
+  refsPromise ||= Promise.all([viewRecords(campaignsUrl), viewRecords(linksUrl)]).then(([campaigns, links]) => ({ campaigns, links })).catch(() => { refsPromise = undefined; return null; });
+  return refsPromise;
+}
+export function applyMatchdayRefs(list, refs) {
+  if (!refs) return list;
+  const byCampaign = new Map();
+  for (const m of refs.links) {
+    if (m.is_active === false || /^(false|no|0)$/i.test(String(m.is_active ?? ''))) continue;
+    const c = refText(m.campaign_id && typeof m.campaign_id === 'object' ? (m.campaign_id.campaign_id ?? m.campaign_id) : m.campaign_id), p = refText(m.product_id && typeof m.product_id === 'object' ? (m.product_id.product_id ?? m.product_id) : m.product_id);
+    if (!c || !p) continue;
+    if (!byCampaign.has(c)) byCampaign.set(c, []);
+    if (!byCampaign.get(c).includes(p.toUpperCase())) byCampaign.get(c).push(p.toUpperCase());
+  }
+  return list.map(coupon => {
+    if (!coupon.matchday) return coupon;
+    const owner = refs.campaigns.find(k => sameRef(refText(k.coupon_id), coupon.couponId) || sameRef(refText(k.coupon_id), coupon.code))
+      || (coupon.campaignId ? refs.campaigns.find(k => sameRef(refText(k.campaign_id), coupon.campaignId)) : null);
+    const ids = owner && byCampaign.get(refText(owner.campaign_id));
+    return ids?.length ? { ...coupon, productIds: ids, matchday: true } : coupon;
+  });
+}
 async function fetchCoupons() {
   if (!couponView) {
     const r = await fetch(root + 'assets/coupons.json');
@@ -82,7 +129,7 @@ async function fetchCoupons() {
 }
 export function loadCoupons({ fresh = false } = {}) {
   if (fresh) couponPromise = undefined; // the coupons list asks EXEQRA again each time it opens
-  couponPromise ||= fetchCoupons().then(list => (coupons = list)).catch(e => { couponPromise = undefined; throw e; });
+  couponPromise ||= Promise.all([fetchCoupons(), matchdayRefs()]).then(([list, refs]) => (coupons = applyMatchdayRefs(list, refs))).catch(e => { couponPromise = undefined; throw e; });
   return couponPromise;
 }
 // Coupons the "View coupons" list may show: switched on, not used up, and not a creator or private code.

@@ -1,3 +1,6 @@
+// Product links come from the "Matchday Campaign Products" join collection and the coupon from the linked "Coupons" record
+// (server/src/matchdayRefs.mjs). The older text fields are only a fallback.
+import { fetchView, campaignsView, loadNormalized, resolveCampaigns } from './matchdayRefs.mjs';
 // Matchday Specials: reads the EXEQRA "Matchday Campaigns" public read view and works out each campaign's status
 // from the server's own clock (UTC), so the browser never decides whether an offer is open.
 // The view key is configurable: EXEQRA_MATCHDAY_VIEW on the server. While it is empty, GET /api/matchday answers
@@ -6,6 +9,7 @@
 export const UPCOMING_LIMIT = 5;
 // The live "Public Matchday Campaigns" view. EXEQRA_MATCHDAY_VIEW overrides it.
 export const MATCHDAY_VIEW = 'vw_af603cf8cd3005e0';
+
 
 const text = v => typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '';
 const first = (d, ...keys) => { for (const k of keys) { const v = d[k]; if (v !== undefined && v !== null && v !== '') return v; } return ''; };
@@ -67,6 +71,8 @@ export function normaliseCampaign(record) {
     home_product_ids: homeIds, away_product_ids: awayIds,
     product_ids: [...new Set([...allIds, ...homeIds, ...awayIds])],
     is_cancelled: cancelled, is_active: active,
+    ...(text(d.coupon_id) && { coupon_id: text(d.coupon_id) }),
+    ...(d.coupon && typeof d.coupon === 'object' && { coupon: d.coupon }),
     _opens: opens, _closes: closes, _kickoff: Number.isFinite(kickoff) ? kickoff : opens
   };
 }
@@ -103,21 +109,18 @@ export function organise(records, now = Date.now()) {
 
 export function matchdayView(env = {}) {
   const base = (env.EXEQRA_BASE_URL?.trim() || 'https://api.exeqra.com').replace(/\/+$/, '').replace(/\/api$/i, '');
-  const view = env.EXEQRA_MATCHDAY_VIEW?.trim() || MATCHDAY_VIEW;
+  const view = campaignsView(env);
   return { base, view, url: view ? base + '/api/public/views/' + encodeURIComponent(view) + '/query' : '' };
 }
 
 export async function fetchCampaigns(env, fetchImpl = globalThis.fetch) {
-  const { url } = matchdayView(env);
-  const all = [];
-  for (let page = 1; page <= 10; page++) {
-    const res = await fetchImpl(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json' }, body: JSON.stringify({ page, limit: 100 }), redirect: 'error', signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error('matchday view answered ' + res.status);
-    const data = await res.json(), records = Array.isArray(data?.records) ? data.records : Array.isArray(data?.rows) ? data.rows : [];
-    all.push(...records);
-    if (records.length < 100 || (Number.isFinite(data.total) && page * 100 >= data.total)) break;
-  }
-  return all;
+  return fetchView(env, campaignsView(env), fetchImpl);
+}
+
+// Campaigns, product links and coupons fetched in parallel, with each campaign's jerseys and coupon resolved from the references.
+export async function fetchResolvedCampaigns(env, fetchImpl = globalThis.fetch) {
+  const { campaigns, mappings, coupons } = await loadNormalized(env, fetchImpl);
+  return resolveCampaigns(campaigns, mappings, coupons);
 }
 
 // Answers GET /api/matchday. Public, read-only, never cached, so statuses always reflect the current server time.
@@ -128,7 +131,7 @@ export async function matchdayResponse(request, { env = process.env, fetch = glo
   const t = now();
   if (!matchdayView(env).view) return Response.json({ configured: false, server_now: new Date(t).toISOString(), active: [], upcoming: [], closed: [] }, { status: 200, headers });
   try {
-    const records = await fetchCampaigns(env, fetch);
+    const records = await fetchResolvedCampaigns(env, fetch);
     return Response.json({ configured: true, ...organise(records, t) }, { status: 200, headers });
   } catch (e) {
     log('EXEQRA matchday view didn’t answer: ' + (e?.name || 'error'));

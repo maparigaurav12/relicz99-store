@@ -149,12 +149,84 @@ let closedAll = [], closedShown = 4, products = [];
 const apiBase = () => { try { return (JSON.parse(document.getElementById('auth')?.textContent || 'null')?.apiBaseUrl || '').replace(/\/+$/, ''); } catch { return ''; } };
 
 async function loadCampaigns() {
-  const r = await fetch(apiBase() + '/api/matchday', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) });
-  if (!r.ok) throw new Error(String(r.status));
-  const data = await r.json();
-  const t = Date.parse(data.server_now);
-  if (!Number.isNaN(t)) clockOffset = t - Date.now();
-  return data;
+  try {
+    const r = await fetch(apiBase() + '/api/matchday', { credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000) });
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json();
+    const t = Date.parse(data.server_now);
+    if (!Number.isNaN(t)) clockOffset = t - Date.now();
+    return data;
+  } catch (e) {
+    // /api/matchday didn't answer (for example a static preview without the API): read the normalized EXEQRA views directly.
+    const data = await directCampaigns();
+    if (!data) throw e;
+    return data;
+  }
+}
+
+/* Direct fallback: Public Matchday Campaigns + Matchday Campaign Products + Public Active Coupons, resolved the same way as the server. */
+const exeqraCfg = (() => { try { return JSON.parse(document.getElementById('exeqra')?.textContent || 'null'); } catch { return null; } })();
+const refId = v => {
+  if (Array.isArray(v)) return v.length ? refId(v[0]) : '';
+  if (v && typeof v === 'object') { const d = v.data && typeof v.data === 'object' ? v.data : v; return refId(d.coupon_id ?? d.campaign_id ?? d.product_id ?? d.value ?? d.id ?? ''); }
+  return typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : '';
+};
+const idsOf = v => Array.isArray(v) ? v.flatMap(idsOf) : String(v ?? '').split(/[,;|]/).map(x => x.trim()).filter(Boolean);
+async function viewAll(key, fallback) {
+  const view = exeqraCfg?.views?.[key] || fallback;
+  if (!exeqraCfg?.baseUrl || !view) throw new Error('no view');
+  const all = [], url = exeqraCfg.baseUrl.replace(/\/+$/, '') + '/api/public/views/' + encodeURIComponent(view) + '/query';
+  for (let page = 1; page <= 10; page++) {
+    const r = await fetch(url, { method: 'POST', credentials: 'omit', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/json', ...(exeqraCfg.viewToken && { Authorization: 'Bearer ' + exeqraCfg.viewToken }) }, body: JSON.stringify({ page, limit: 100 }) });
+    if (!r.ok) throw new Error(String(r.status));
+    const data = await r.json(), records = Array.isArray(data?.records) ? data.records : [];
+    all.push(...records.map(x => x?.data || x).filter(x => x && typeof x === 'object'));
+    if (records.length < 100 || (Number.isFinite(data.total) && page * 100 >= data.total)) break;
+  }
+  return all;
+}
+async function directCampaigns() {
+  let campaigns;
+  try { campaigns = await viewAll('matchdayCampaigns', 'vw_af603cf8cd3005e0'); } catch { return null; }
+  const [links, coupons] = await Promise.all([viewAll('matchdayCampaignProducts', 'vw_56be3ba36dec0f0a').catch(() => null), viewAll('coupons', 'vw_7a7c74a0c03ab585').catch(() => null)]);
+  const now = Date.now(), list = [];
+  for (const d of campaigns) {
+    if (d.is_cancelled === true || /^(true|yes|1)$/i.test(String(d.is_cancelled ?? '')) || d.is_active === false) continue;
+    const id = refId(d.campaign_id);
+    const mine = (links || []).filter(m => refId(m.campaign_id) === id && !(m.is_active === false || /^(false|no|0)$/i.test(String(m.is_active ?? ''))));
+    const home = mine.filter(m => String(m.side).toUpperCase() === 'HOME').map(m => refId(m.product_id)).filter(Boolean);
+    const away = mine.filter(m => String(m.side).toUpperCase() === 'AWAY').map(m => refId(m.product_id)).filter(Boolean);
+    const linked = (coupons || []).find(c => refId(d.coupon_id) && (refId(c.coupon_id) === refId(d.coupon_id) || String(c.code || '').toUpperCase() === refId(d.coupon_id).toUpperCase()));
+    const kickoff = Date.parse(d.kickoff_at);
+    const opens = d.opens_at ? Date.parse(d.opens_at) : kickoff - 5 * 864e5;
+    let closes = d.closes_at ? Date.parse(d.closes_at) : NaN;
+    if (Number.isNaN(closes) && !Number.isNaN(kickoff)) {
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(kickoff + 864e5));
+      closes = Date.parse(day + 'T23:59:59.999+05:30');
+    }
+    if (Number.isNaN(opens) || Number.isNaN(closes)) continue;
+    const pct = linked && /PERCENT/i.test(String(linked.discount_type || '')) && Number(linked.discount_value) > 0 ? Number(linked.discount_value) : Number(d.discount_percentage) || 15;
+    const c = {
+      campaign_id: id, slug: slugify(d.slug) || slugify(d.match_title), match_title: d.match_title || '', home_team: d.home_team || '', away_team: d.away_team || '',
+      home_team_slug: slugify(d.home_team), away_team_slug: slugify(d.away_team), competition: d.competition || '',
+      kickoff_at: Number.isNaN(kickoff) ? '' : new Date(kickoff).toISOString(), opens_at: new Date(opens).toISOString(), closes_at: new Date(closes).toISOString(),
+      coupon_code: String(linked?.code || d.coupon_code || '').toUpperCase(), discount_percentage: pct,
+      home_product_ids: mine.length ? home : idsOf(d.home_product_ids), away_product_ids: mine.length ? away : idsOf(d.away_product_ids),
+      product_ids: mine.length ? [...home, ...away] : idsOf(d.eligible_product_ids),
+      _k: Number.isNaN(kickoff) ? opens : kickoff
+    };
+    c.status = now < opens ? 'UPCOMING' : now <= closes ? 'ACTIVE' : 'CLOSED';
+    list.push(c);
+  }
+  const asc = (a, b) => a._k - b._k || a.slug.localeCompare(b.slug);
+  const clean = arr => arr.map(({ _k, ...c }) => c);
+  clockOffset = 0;
+  return {
+    configured: true, server_now: new Date(now).toISOString(),
+    active: clean(list.filter(c => c.status === 'ACTIVE').sort(asc)),
+    upcoming: clean(list.filter(c => c.status === 'UPCOMING').sort(asc)).slice(0, 5),
+    closed: clean(list.filter(c => c.status === 'CLOSED').sort((a, b) => -asc(a, b)))
+  };
 }
 
 function renderClosed() {
