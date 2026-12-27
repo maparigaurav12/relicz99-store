@@ -6,6 +6,7 @@ import * as orders from './routes/orders.mjs';
 import * as profile from './routes/profile.mjs';
 import * as reviews from './routes/reviews.mjs';
 import { recordEnquiry } from './routes/enquiries.mjs';
+import { matchdayResponse } from './matchday.mjs';
 
 const ROUTES = {
   '/api/health': { GET: { open: true, run: () => ({ status: 200, body: { ok: true } }) } },
@@ -14,7 +15,9 @@ const ROUTES = {
   '/api/me/orders': { GET: { run: orders.list } },
   '/api/reviews': { POST: { run: reviews.submit, slow: true } },
   // Shoppers order on WhatsApp without signing in, so this one needs no Firebase token. It answers with its own Response.
-  '/api/whatsapp-enquiry': { POST: { open: true, enquiry: true } }
+  '/api/whatsapp-enquiry': { POST: { open: true, enquiry: true } },
+  // Matchday Specials campaigns, public. Answers with its own Response.
+  '/api/matchday': { GET: { open: true, matchday: true }, OPTIONS: { open: true, matchday: true } }
 };
 
 // Keeps any configured secret, and anything that looks like a token, out of the detail shown to the browser.
@@ -33,6 +36,7 @@ export function createApp({ db, verify, settings, log = console.error }) {
     if (!route) throw new HttpError(404, 'not_found', 'Not found.');
     const action = route[request.method];
     if (!action) throw new HttpError(405, 'method', 'Not allowed.');
+    if (action.matchday) return matchdayResponse(request);
     if (action.enquiry) return recordEnquiry(request, { env: { ...(settings.enquiry || process.env), FIREBASE_PROJECT_ID: settings.projectId } });
     if (action.open) return action.run({ request });
     const auth = await authenticate(request, verify);

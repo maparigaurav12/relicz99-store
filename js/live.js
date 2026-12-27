@@ -119,6 +119,13 @@ function hydrateHome(data) {
   });
 }
 
+/* Mobile menu: the same primary navigation as the header. Formula 1 keeps its page, but isn't a primary link; Matchday Specials is. */
+const MENU_SPORTS = ['football', 'cricket'];
+function primaryMenu(counted, total) {
+  const sports = MENU_SPORTS.map(slug => counted.find(([c]) => c.slug === slug)).filter(Boolean).map(([c, n]) => [sportHref(c.slug), c.label || c.name, n]);
+  return [...sports, [root + 'matchday-specials/', 'Matchday Specials', null, 'nav-matchday'], [root + 'jerseys/', 'All Jerseys', total], [root + 'collections/', 'Collections', null]];
+}
+
 /* Teams, menu counts and collection links, on every page */
 export function teamList(products) {
   const names = [...new Set(products.map(p => p.team).filter(Boolean))];
@@ -133,8 +140,8 @@ function hydrateShared(data) {
   const menu = $('#menu nav[aria-label="Mobile"]');
   if (menu) {
     const here = location.pathname;
-    const rows = [...topCategories(categories).map(c => [sportHref(c.slug), c.label || c.name, inCategory(products, c).length]), [root + 'jerseys/', 'All jerseys', products.length], [root + 'collections/', 'Collections', null]];
-    menu.innerHTML = rows.map(([href, label, n]) => '<a href="' + esc(href) + '"' + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
+    const rows = primaryMenu(topCategories(categories).map(c => [c, inCategory(products, c).length]), products.length);
+    menu.innerHTML = rows.map(([href, label, n, cls]) => '<a href="' + esc(href) + '"' + (cls ? ' class="' + cls + '"' : '') + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
   }
   // Footer: the live EXEQRA collections.
   $$('[data-foot-collections]').forEach(box => {
@@ -399,8 +406,8 @@ async function hydratePaged(api) {
   if (menu) {
     const here = location.pathname, tops = topCategories(categories);
     const counts = await Promise.all(tops.map(c => api.countListing({ sport: c.name }).catch(() => null)));
-    const rows = [...tops.map((c, i) => [sportHref(c.slug), c.label || c.name, counts[i]]), [root + 'jerseys/', 'All jerseys', facets.total], [root + 'collections/', 'Collections', null]];
-    menu.innerHTML = rows.map(([href, label, n]) => '<a href="' + esc(href) + '"' + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
+    const rows = primaryMenu(tops.map((c, i) => [c, counts[i]]), facets.total);
+    menu.innerHTML = rows.map(([href, label, n, cls]) => '<a href="' + esc(href) + '"' + (cls ? ' class="' + cls + '"' : '') + (new URL(href, location.href).pathname === here ? ' aria-current="page"' : '') + '>' + esc(label) + (n == null ? '' : '<span>' + n + '<span class="sr"> jerseys</span></span>') + '</a>').join('');
   }
   $$('[data-foot-collections]').forEach(box => {
     box.innerHTML = collections.filter(c => c.slug).map(c => '<a href="' + root + 'collections/?slug=' + encodeURIComponent(c.slug) + '">' + esc(c.name || c.slug) + '</a>').join('');
@@ -412,6 +419,7 @@ export async function start(t) {
   tools = t || {};
   if ($('script[src*="js/listing.js"], script[src*="js/collection.js"]')) return hydratePaged(exeqraApi);
   if (tools.page) await startProduct(tools).catch(() => {});
+  if (tools.page) import('./matchday.js').catch(() => {}); // matchday offer on the jersey page, once the live price is in
   await hydrate();
   if (tools.page?.product?.awaitingLive) { // EXEQRA didn't answer: don't leave the price placeholder or let a stale price be ordered
     tools.page.product.awaitingLive = false;

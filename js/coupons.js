@@ -19,7 +19,10 @@ export function evaluateCoupon(coupon, items, now = Date.now(), who) {
   if (coupon.usedUp) return no(code + ' has been fully used.');
   if (coupon.startsAt && now < moment(coupon.startsAt)) return no(code + ' isn’t active yet.');
   if (coupon.expiresAt && now > moment(coupon.expiresAt, true)) return no(code + ' has expired.');
-  const eligible = items.filter(i => (!coupon.categories?.length || coupon.categories.includes(i.category)) && (!coupon.productIds?.length || coupon.productIds.includes(i.id)));
+  // productIds holds EXEQRA product ids (R99-P001) for matchday coupons, or the shop's own numbers for built-in codes.
+  const keys = i => [String(i.id), i.productId, i.slug, 'R99-P' + String(i.id).padStart(3, '0')].filter(Boolean).map(k => String(k).toUpperCase());
+  const only = coupon.productIds?.length ? coupon.productIds.map(k => String(k).toUpperCase()) : null;
+  const eligible = items.filter(i => (!coupon.categories?.length || coupon.categories.includes(i.category)) && (!only || keys(i).some(k => only.includes(k))));
   const subtotal = eligible.reduce((sum, i) => sum + i.price * i.quantity, 0);
   if (!subtotal) return no(!items.length ? code + ' is saved for your next jersey.' : coupon.productIds?.length ? code + ' doesn’t cover the jerseys in your bag.' : code + ' only covers ' + coupon.categories.join(' and ') + ' jerseys.');
   if (subtotal < (coupon.minCartValue || 0)) return no('Add ' + money(coupon.minCartValue - subtotal) + ' more' + (coupon.categories?.length ? ' of ' + coupon.categories.join(' or ') + ' jerseys' : '') + ' to use ' + code + '.', subtotal);

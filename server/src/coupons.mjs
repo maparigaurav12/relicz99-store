@@ -37,8 +37,20 @@ export async function fetchCoupons(env, fetchImpl = globalThis.fetch) {
   return all;
 }
 
-// What one EXEQRA coupon takes off this subtotal, or null when it can't be used.
-export function discountFor(c, subtotal, now = Date.now()) {
+// Product ids a coupon is restricted to (eligible_product_ids: a comma-separated string, a JSON list or an array). Empty means the whole bag.
+export function eligibleIds(c) {
+  const v = c?.eligible_product_ids;
+  const one = x => typeof x === 'object' && x ? text(x.product_id ?? x.id) : text(x);
+  if (Array.isArray(v)) return [...new Set(v.flatMap(x => Array.isArray(x) ? eligibleIds({ eligible_product_ids: x }) : [one(x)]).filter(Boolean).map(s => s.toUpperCase()))];
+  const s = text(v);
+  if (!s) return [];
+  if (s.startsWith('[')) { try { return eligibleIds({ eligible_product_ids: JSON.parse(s) }); } catch {} }
+  return [...new Set(s.split(/[,;|]/).map(x => x.trim().replace(/^["']|["']$/g, '').toUpperCase()).filter(Boolean))];
+}
+
+// What one EXEQRA coupon takes off this order, or null when it can't be used.
+// items: [{ product_id, line_total }]. A coupon with eligible_product_ids only discounts the matching items.
+export function discountFor(c, subtotal, now = Date.now(), items = null) {
   if (!c || c.is_active === false) return null;
   const limit = Number(c.usage_limit) || 0;
   if (limit > 0 && Number(c.used_count) >= limit) return null;
@@ -46,6 +58,13 @@ export function discountFor(c, subtotal, now = Date.now()) {
   if (!Number.isNaN(starts) && now < starts) return null;
   if (!Number.isNaN(ends) && now > ends) return null;
   if (!(subtotal > 0) || subtotal < (Number(c.min_order_amount) || 0)) return null;
+  const only = eligibleIds(c);
+  if (only.length) {
+    if (!Array.isArray(items)) return null; // without the order's items, a product-restricted coupon can't be checked
+    const eligible = round(items.filter(i => only.includes(text(i.product_id).toUpperCase())).reduce((s, i) => s + (Number(i.line_total) || 0), 0));
+    if (!(eligible > 0)) return null; // none of the jerseys in the order are part of this match
+    subtotal = eligible;
+  }
   const value = Number(c.discount_value) || 0;
   if (!(value > 0)) return null;
   const percent = /PERCENT/i.test(text(c.discount_type));
@@ -55,15 +74,15 @@ export function discountFor(c, subtotal, now = Date.now()) {
 }
 
 // Returns { coupon_id, coupon_code, discount_amount } for the first code that is valid for this subtotal, or null.
-export async function resolveCoupon(body, { signedIn, subtotal, env = process.env, fetch = globalThis.fetch, log = console.error, now = Date.now() }) {
+export async function resolveCoupon(body, { signedIn, subtotal, items = null, env = process.env, fetch = globalThis.fetch, log = console.error, now = Date.now() }) {
   const codes = codesFrom(body);
   if (!codes.length || !signedIn) return null;
   let list;
   try { list = await fetchCoupons(env, fetch); } catch (e) { log('EXEQRA coupons view didn’t answer, so the enquiry is recorded without a coupon: ' + (e?.name || 'error')); return null; }
   for (const code of codes) {
     const c = list.find(x => normaliseCode(x.code) === code);
-    const discount = discountFor(c, subtotal, now);
-    if (discount) return { coupon_id: text(c.coupon_id), coupon_code: code, discount_amount: discount };
+    const discount = discountFor(c, subtotal, now, items);
+    if (discount) return { coupon_id: text(c.coupon_id), coupon_code: code, discount_amount: discount, ...(text(c.campaign_id) && { campaign_id: text(c.campaign_id) }) };
   }
   return null;
 }

@@ -38,6 +38,14 @@ const when = v => typeof v === 'string' && v ? v : undefined;
 export function exeqraCoupon(record) {
   const d = record?.data || record || {}, text = v => typeof v === 'string' ? v.trim() : '';
   const kind = text(d.discount_type).toUpperCase(), limit = Number(d.usage_limit) || 0;
+  const eligibleIds = v => {
+    const one = x => x && typeof x === 'object' ? text(x.product_id ?? x.id) : typeof x === 'number' ? String(x) : text(x);
+    if (Array.isArray(v)) return [...new Set(v.flatMap(x => Array.isArray(x) ? eligibleIds(x) : [one(x)]).filter(Boolean).map(x => x.toUpperCase()))];
+    const s = text(v);
+    if (!s) return [];
+    if (s.startsWith('[')) { try { return eligibleIds(JSON.parse(s)); } catch {} }
+    return [...new Set(s.split(/[,;|]/).map(x => x.trim().replace(/^["']|["']$/g, '').toUpperCase()).filter(Boolean))];
+  };
   return {
     couponId: text(d.coupon_id) || (typeof d.coupon_id === 'number' ? String(d.coupon_id) : ''),
     description: text(d.description), couponType: text(d.coupon_type).toUpperCase(),
@@ -47,7 +55,11 @@ export function exeqraCoupon(record) {
     ...(when(d.starts_at) && { startsAt: d.starts_at }), ...(when(d.ends_at) && { expiresAt: d.ends_at }),
     ...(Number(d.usage_limit) > 0 && { maxUses: Number(d.usage_limit) }),
     ...((d.creator_id || /CREATOR/i.test(text(d.coupon_type))) && { creatorCode: true }),
-    stackable: d.stackable === true, enabled: d.is_active !== false,
+    // Matchday coupons: restricted to the match's jerseys (eligible_product_ids), tied to a campaign.
+    ...(eligibleIds(d.eligible_product_ids).length && { productIds: eligibleIds(d.eligible_product_ids), matchday: true }),
+    ...(text(d.campaign_id) && { campaignId: text(d.campaign_id), matchday: true }),
+    ...(/MATCHDAY/i.test(text(d.coupon_type)) && { matchday: true }),
+    stackable: d.stackable === true && !eligibleIds(d.eligible_product_ids).length && !text(d.campaign_id) && !/MATCHDAY/i.test(text(d.coupon_type)), enabled: d.is_active !== false,
     ...(limit > 0 && Number(d.used_count) >= limit && { usedUp: true })
   };
 }
@@ -173,7 +185,8 @@ export async function bagLines() {
   const lines = bag().map(l => ({ ...l, product: products.find(p => p.id === l.id) })).filter(l => l.product && [...store.sizes, ...(l.product.sizes || [])].includes(l.size));
   return { store, lines: lines.map(l => ({ ...l, gone: Boolean(l.product.soldOut || l.product.soldOutSizes?.includes(l.size) || (l.product.sizes && !l.product.sizes.includes(l.size))) })) };
 }
-export const asItems = lines => lines.map(l => ({ id: l.id, category: l.product.category, price: priceOf(l.product, l.size), quantity: l.quantity }));
+export const exeqraId = p => p.productId || 'R99-P' + String(p.id).padStart(3, '0');
+export const asItems = lines => lines.map(l => ({ id: l.id, productId: exeqraId(l.product), slug: l.product.slug || (l.product.path || '').split('/').at(-2) || '', name: l.product.name, category: l.product.category, price: priceOf(l.product, l.size), quantity: l.quantity }));
 
 /* Panel */
 const panel = $('#cart'), list = $('[data-bag-lines]'), foot = $('[data-bag-foot]'), extras = $('[data-bag-extras]'), order = $('[data-bag-order]'), promo = $('[data-promo]'), later = $('[data-later]');
@@ -294,14 +307,24 @@ function headline(c) {
   if (c.type === 'percent') return c.value + '% off' + (c.maxDiscount ? ' up to ' + money(c.maxDiscount) : '');
   return money(c.value) + ' off';
 }
+// Names of the jerseys a product-restricted (matchday) coupon covers, from the live catalogue when it has loaded.
+let couponNames = new Map();
+async function loadCouponNames() {
+  try {
+    const { products } = await catalog();
+    couponNames = new Map(products.flatMap(p => [[exeqraId(p).toUpperCase(), p.name], [String(p.id), p.name], [String(p.slug || '').toUpperCase(), p.name]]));
+  } catch { couponNames = new Map(); }
+}
+const eligibleNames = c => [...new Set((c.productIds || []).map(id => couponNames.get(String(id).toUpperCase())).filter(Boolean))];
 function couponCard(c, items) {
   const applied = codes().includes(c.code) && Boolean(current?.deal.codes.includes(c.code));
   const r = evaluateCoupon(c, items, Date.now(), who);
-  const terms = [c.description, c.minCartValue ? 'Minimum order ' + money(c.minCartValue) : '', c.expiresAt && dayLabel(c.expiresAt) ? 'Valid till ' + dayLabel(c.expiresAt) : ''].filter(Boolean);
+  const names = c.productIds?.length ? eligibleNames(c) : [];
+  const terms = [c.matchday ? (c.value && c.type === 'percent' ? c.value + '% Matchday offer' : 'Matchday offer') : '', c.description, c.productIds?.length ? (names.length ? 'Only on ' + names.join(', ') : 'Only on this match’s jerseys') : '', c.minCartValue ? 'Minimum order ' + money(c.minCartValue) : '', c.expiresAt && dayLabel(c.expiresAt) ? 'Valid till ' + dayLabel(c.expiresAt) : ''].filter(Boolean);
   const action = applied ? '<span class="coupon-applied">Applied</span>'
     : r.ok ? '<button type="button" class="btn coupon-apply" data-coupon-apply="' + esc(c.code) + '">Apply<span class="sr"> ' + esc(c.code) + '</span></button>'
     : '<span class="coupon-note">' + esc(r.message) + '</span>';
-  return '<li class="coupon-card' + (applied ? ' is-applied' : r.ok ? '' : ' is-off') + '" data-coupon="' + esc(c.code) + '"><div class="coupon-top"><span class="coupon-code">' + esc(c.code) + '</span><strong class="coupon-off">' + esc(headline(c)) + '</strong></div>' +
+  return '<li class="coupon-card' + (c.matchday ? ' is-matchday' : '') + (applied ? ' is-applied' : r.ok ? '' : ' is-off') + '" data-coupon="' + esc(c.code) + '"><div class="coupon-top"><span class="coupon-code">' + esc(c.code) + '</span><strong class="coupon-off">' + esc(headline(c)) + '</strong></div>' +
     (terms.length ? '<p class="coupon-terms">' + terms.map(esc).join(' · ') + '</p>' : '') + '<div class="coupon-do">' + action + '</div></li>';
 }
 function couponsState(html) {
@@ -315,10 +338,12 @@ async function showCoupons() {
   status.textContent = 'Loading coupons…';
   couponsDialog.setAttribute('aria-busy', 'true');
   try {
-    const all = await loadCoupons({ fresh: true });
+    const [all] = await Promise.all([loadCoupons({ fresh: true }), loadCouponNames()]);
     if (!signedInAs(who)) { couponsDialog.close(); return; }
     const now = Date.now();
-    const live = all.filter(c => listableCoupon(c) && !(c.startsAt && now < moment(c.startsAt)) && !(c.expiresAt && now > moment(c.expiresAt, true)));
+    // Upcoming (not yet started) and expired coupons, matchday ones included, are never listed.
+    const live = all.filter(c => listableCoupon(c) && !(c.startsAt && now < moment(c.startsAt)) && !(c.expiresAt && now > moment(c.expiresAt, true)))
+      .sort((a, b) => Number(Boolean(b.matchday)) - Number(Boolean(a.matchday)));
     const items = asItems(current?.lines || []);
     status.textContent = '';
     if (!live.length) couponsState('<p class="coupons-state-title">No public coupons right now</p><p>No public coupons are live right now — if you have a code, enter it above.</p>');

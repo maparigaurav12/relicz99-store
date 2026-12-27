@@ -705,3 +705,144 @@ describe('WhatsApp enquiry coupons', () => {
     } finally { done(); }
   });
 });
+
+describe('Matchday Specials campaigns', () => {
+  const H = 36e5, D = 24 * H;
+  const NOW = Date.parse('2026-12-27T09:20:00Z');
+  const camp = (id, kickoff, extra = {}) => ({ data: { campaign_id: id, slug: id.toLowerCase(), match_title: id, home_team: 'Home ' + id, away_team: 'Away ' + id, competition: 'Premier League', kickoff_at: new Date(kickoff).toISOString(), opens_at: new Date(kickoff - 5 * D).toISOString(), closes_at: new Date(kickoff + 2 * D).toISOString(), coupon_code: id + '15', discount_percentage: 15, is_cancelled: false, ...extra } });
+
+  test('status comes from the server clock: UPCOMING, ACTIVE (inclusive), CLOSED, and CANCELLED', async () => {
+    const { statusAt, normaliseCampaign } = await import('../src/matchday.mjs');
+    const c = normaliseCampaign(camp('A', NOW + D));
+    const opens = Date.parse(c.opens_at), closes = Date.parse(c.closes_at);
+    assert.equal(statusAt(c, opens - 1), 'UPCOMING');
+    assert.equal(statusAt(c, opens), 'ACTIVE');
+    assert.equal(statusAt(c, closes), 'ACTIVE');
+    assert.equal(statusAt(c, closes + 1), 'CLOSED');
+    assert.equal(statusAt(normaliseCampaign(camp('B', NOW, { is_cancelled: true })), NOW), 'CANCELLED');
+    // A stored status is ignored: the timestamps decide.
+    assert.equal(statusAt(normaliseCampaign(camp('C', NOW + 10 * D, { campaign_status: 'ACTIVE' })), NOW), 'UPCOMING');
+  });
+
+  test('all ACTIVE first by kickoff, at most 5 UPCOMING chronologically, CLOSED reverse chronologically, CANCELLED omitted', async () => {
+    const { organise } = await import('../src/matchday.mjs');
+    const records = [
+      camp('ACTIVE-LATE', NOW + 3 * D), camp('ACTIVE-SOON', NOW + 2 * H),
+      ...[6, 1, 4, 2, 5, 3, 7].map(n => camp('UP-' + n, NOW + (5 + n) * D)),
+      camp('CLOSED-OLD', NOW - 20 * D), camp('CLOSED-NEW', NOW - 4 * D),
+      camp('CANCELLED', NOW + D, { is_cancelled: true })
+    ];
+    const out = organise(records, NOW);
+    assert.deepEqual(out.active.map(c => c.campaign_id), ['ACTIVE-SOON', 'ACTIVE-LATE']);
+    assert.deepEqual(out.upcoming.map(c => c.campaign_id), ['UP-1', 'UP-2', 'UP-3', 'UP-4', 'UP-5']);
+    assert.deepEqual(out.closed.map(c => c.campaign_id), ['CLOSED-NEW', 'CLOSED-OLD']);
+    assert.equal(JSON.stringify(out).includes('CANCELLED'), false);
+    assert.equal(out.server_now, new Date(NOW).toISOString());
+    // Every active campaign is shown, even when there are more than five.
+    const many = organise([1, 2, 3, 4, 5, 6, 7].map(n => camp('A' + n, NOW + n * H)), NOW);
+    assert.equal(many.active.length, 7);
+  });
+
+  test('GET /api/matchday reads the live view and answers with server-timed lists; unconfigured answers empty', async () => {
+    const realFetch = globalThis.fetch, before = process.env.EXEQRA_MATCHDAY_VIEW;
+    let asked = [];
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://www.googleapis.com/')) return tokens.fetchKeys(input);
+      if (url.includes('/api/public/views/')) { asked.push(url); return Promise.resolve(Response.json({ records: [camp('ACTIVE', Date.now() + D), camp('GONE', Date.now() - 10 * D)], total: 2 })); }
+      return realFetch(input, init);
+    };
+    try {
+      process.env.EXEQRA_MATCHDAY_VIEW = 'vw_test_matchday';
+      const r = await call('GET', '/api/matchday', { token: null });
+      assert.equal(r.status, 200, JSON.stringify(r.body));
+      assert.equal(r.body.configured, true);
+      assert.deepEqual(r.body.active.map(c => c.campaign_id), ['ACTIVE']);
+      assert.deepEqual(r.body.closed.map(c => c.campaign_id), ['GONE']);
+      assert.match(asked[0], /vw_test_matchday/);
+      assert.equal(r.headers.get('cache-control'), 'no-store');
+      process.env.EXEQRA_MATCHDAY_VIEW = '';
+      const live = await call('GET', '/api/matchday', { token: null });
+      assert.equal(live.body.configured, true); // default view key is the live Public Matchday Campaigns view
+      assert.match(asked[1], /vw_af603cf8cd3005e0/);
+      assert.equal((await call('POST', '/api/matchday', { token: null })).status, 405);
+    } finally { globalThis.fetch = realFetch; if (before === undefined) delete process.env.EXEQRA_MATCHDAY_VIEW; else process.env.EXEQRA_MATCHDAY_VIEW = before; }
+  });
+});
+
+describe('Matchday coupons', () => {
+  const INGEST = 'test-ingest-token';
+  let ingest, ingestServer, realFetch;
+  const iso = ms => new Date(ms).toISOString(), D = 864e5;
+  const COUPONS = [
+    { coupon_id: 'cpn_munforest15', code: 'MUNFOREST15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, starts_at: iso(Date.now() - 2 * D), ends_at: iso(Date.now() + 2 * D), is_active: true, campaign_id: 'MC-MUN-NFO', eligible_product_ids: 'R99-P001' },
+    { coupon_id: 'cpn_barca15', code: 'BARCA15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, starts_at: iso(Date.now() + D), ends_at: iso(Date.now() + 6 * D), is_active: true, campaign_id: 'MC-ESP-BAR', eligible_product_ids: ['R99-P002', 'R99-P014'] },
+    { coupon_id: 'cpn_old15', code: 'OLD15', coupon_type: 'MATCHDAY', discount_type: 'PERCENTAGE', discount_value: 15, starts_at: iso(Date.now() - 9 * D), ends_at: iso(Date.now() - D), is_active: true, campaign_id: 'MC-OLD', eligible_product_ids: 'R99-P001' },
+    { coupon_id: 'cpn_welcome5', code: 'WELCOME5', coupon_type: 'GENERAL', discount_type: 'PERCENTAGE', discount_value: 5, is_active: true }
+  ];
+  beforeEach(async () => {
+    ingest = [];
+    ingestServer = http.createServer(async (req, res) => { const chunks = []; for await (const c of req) chunks.push(c); ingest.push(JSON.parse(Buffer.concat(chunks).toString() || 'null')); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+    await new Promise(r => ingestServer.listen(0, '127.0.0.1', r));
+    realFetch = globalThis.fetch;
+    globalThis.fetch = (input, init) => {
+      const url = String(input);
+      if (url.startsWith('https://www.googleapis.com/')) return tokens.fetchKeys(input);
+      if (url.includes('/api/public/views/vw_7a7c74a0c03ab585/query')) return Promise.resolve(Response.json({ records: COUPONS.map((data, i) => ({ _id: 'c' + i, data })), page: 1, limit: 50, total: COUPONS.length }));
+      return realFetch(input, init);
+    };
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: 'http://127.0.0.1:' + ingestServer.address().port + '/api/ingest/workflows/wka_test' });
+  });
+  const done = () => { globalThis.fetch = realFetch; if (ingestServer) { ingestServer.close(); ingestServer.closeAllConnections(); ingestServer = null; } };
+  const MU = { product_id: 'R99-P001', product_name: 'Manchester United 26/27', size: 'M', quantity: 1, unit_price: 1299 };
+  const BARCA = { product_id: 'R99-P002', product_name: 'FC Barcelona 26/27', size: 'M', quantity: 1, unit_price: 1199 };
+  const INDIA = { product_id: 'R99-P011', product_name: 'India T20', size: 'L', quantity: 2, unit_price: 1199 };
+  let visitor = 0;
+  const send = (token, items, body) => app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', 'x-forwarded-for': '10.9.0.' + (++visitor), ...(token && { authorization: 'Bearer ' + token }) }, body: JSON.stringify({ currency: 'INR', items, ...body }) }));
+  const signed = () => tokens.mint({ sub: 'uid-ravi' });
+
+  test('an active matchday coupon takes exactly 15% off eligible jerseys only, not unrelated jerseys in the same bag', async () => {
+    try {
+      assert.equal((await send(signed(), [MU, INDIA], { coupon_code: 'MUNFOREST15', discount_amount: 999 })).status, 200);
+      const d = ingest[0].data;
+      // 15% of 1299 = 194.85, rounded to 195. India T20 (2398) is not discounted.
+      assert.deepEqual([d.coupon_id, d.coupon_code, d.discount_amount, d.subtotal, d.total_amount], ['cpn_munforest15', 'MUNFOREST15', 195, 3697, 3502]);
+      assert.equal((await send(signed(), [{ ...MU, quantity: 2 }], { coupon_code: 'munforest15' })).status, 200);
+      assert.equal(ingest[1].data.discount_amount, Math.round(2598 * 0.15));
+    } finally { done(); }
+  });
+
+  test('an unrelated jersey alone cannot use a matchday coupon', async () => {
+    try {
+      await send(signed(), [INDIA], { coupon_code: 'MUNFOREST15', discount_amount: 300 });
+      const d = ingest[0].data;
+      assert.deepEqual([d.discount_amount, d.total_amount], [0, 2398]);
+      assert.equal('coupon_code' in d, false);
+    } finally { done(); }
+  });
+
+  test('an upcoming matchday coupon and an expired matchday coupon are rejected', async () => {
+    try {
+      await send(signed(), [BARCA], { coupon_code: 'BARCA15', discount_amount: 180 });
+      await send(signed(), [MU], { coupon_code: 'OLD15', discount_amount: 195 });
+      for (const d of ingest.map(x => x.data)) { assert.equal(d.discount_amount, 0); assert.equal('coupon_code' in d, false); }
+    } finally { done(); }
+  });
+
+  test('coupons do not stack: only one coupon is recorded per order, and signed-out shoppers get none', async () => {
+    try {
+      const rr = await send(signed(), [MU], { coupon_code: 'MUNFOREST15,WELCOME5', coupon_codes: ['WELCOME5'] }); assert.equal(rr.status, 200, JSON.stringify(rr.body));
+      const d = ingest[0].data;
+      // Several codes were sent, but only one coupon is ever recorded, and its own discount only.
+      assert.ok(['MUNFOREST15', 'WELCOME5'].includes(d.coupon_code), d.coupon_code);
+      assert.equal(d.discount_amount, d.coupon_code === 'MUNFOREST15' ? 195 : Math.round(1299 * 0.05));
+      assert.equal(d.coupon_code.includes(','), false);
+      await send(null, [MU], { coupon_code: 'MUNFOREST15', discount_amount: 195 });
+      assert.equal(ingest[1].data.discount_amount, 0);
+      assert.equal('coupon_code' in ingest[1].data, false);
+      // WELCOME5 still works on the whole bag.
+      await send(signed(), [MU, INDIA], { coupon_code: 'WELCOME5' });
+      assert.equal(ingest[2].data.discount_amount, Math.round(3697 * 0.05));
+    } finally { done(); }
+  });
+});

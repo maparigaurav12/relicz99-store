@@ -23,6 +23,11 @@ export function capture() {
   }
   const code = normaliseCode(q.get('code'));
   if (isCode(code)) promo = code;
+  // A jersey opened from Matchday Specials: remember which campaign, team and code, because ?code= is tidied away below.
+  const campaign = (q.get('campaign') || '').trim().toLowerCase();
+  if (/^[a-z0-9][a-z0-9-]{0,80}$/.test(campaign)) {
+    try { sessionStorage.setItem('r99-matchday', JSON.stringify({ campaign, team: (q.get('team') || '').trim().toLowerCase().slice(0, 60), code: isCode(code) ? code : '', path: url.pathname, at: Date.now() })); } catch {}
+  }
   ['ref', 'creator', 'code'].forEach(k => q.delete(k));
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
   return promo;

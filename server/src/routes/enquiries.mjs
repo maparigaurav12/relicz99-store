@@ -132,7 +132,7 @@ export async function recordEnquiry(request, { env = process.env, fetch = global
     const uid = await signedInUid(request, env, fetch);
     if (uid) enquiry.data.firebase_uid = uid;
     // Coupons need a signed-in shopper. The server checks the code against EXEQRA and sets coupon_id, coupon_code and discount_amount itself.
-    const coupon = await resolveCoupon(body, { signedIn: Boolean(uid), subtotal: enquiry.data.subtotal, env, fetch, log });
+    const coupon = await resolveCoupon(body, { signedIn: Boolean(uid), subtotal: enquiry.data.subtotal, items: enquiry.data.items, env, fetch, log });
     if (coupon) {
       const d = enquiry.data;
       if (coupon.coupon_id) d.coupon_id = coupon.coupon_id;
