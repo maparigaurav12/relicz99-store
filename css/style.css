@@ -1385,7 +1385,7 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
 .md-side-team h3{margin:0;font-stretch:72%;font-weight:850;text-transform:uppercase;font-size:clamp(1.35rem,2.6vw,2.6rem);line-height:.95}
 .md-ha{font-size:.68rem;letter-spacing:.16em;text-transform:uppercase;color:rgba(247,241,228,.7);align-self:flex-end;padding-bottom:4px}
 .md-crest{position:relative;flex:none;display:grid;place-items:center;width:clamp(52px,6vw,84px);height:clamp(52px,6vw,84px)}
-.md-crest img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
+.md-crest img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 14px rgba(0,0,0,.35))}
 .md-mono{display:grid;place-items:center;width:100%;height:100%;background:var(--mono-a);color:var(--mono-b);clip-path:polygon(0 0,100% 0,100% 68%,50% 100%,0 68%);font-weight:850;font-stretch:75%;font-size:1.2rem;letter-spacing:.02em;box-shadow:inset 0 0 0 3px var(--mono-b)}
 .md-vs{position:absolute;left:50%;top:clamp(28px,4vw,52px);transform:translateX(-50%);z-index:2;display:grid;place-items:center;width:clamp(52px,6vw,84px);aspect-ratio:1;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--gold)}
 .md-vs span{font-stretch:66%;font-weight:900;font-size:clamp(1.4rem,2.4vw,2.2rem);color:var(--gold);letter-spacing:-.02em}
@@ -1394,8 +1394,10 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
 .md-jerseys.many{grid-template-columns:repeat(2,minmax(0,1fr))}
 .md-jersey{display:grid;gap:var(--s3);color:inherit;text-decoration:none;padding:var(--s3);transition:background .25s var(--ease)}
 .md-away .md-jersey{justify-items:end}
-.md-jersey-photo{display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:460px}
-.md-jersey-photo img{width:100%;height:100%;object-fit:contain;transition:transform .45s var(--ease)}
+.md-jersey-photo{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:4/5;max-height:460px}
+/* Absolute so the image is sized by the 4:5 box itself; a percentage height against the auto grid row falls back to the image's own ratio and spills over the text on wide cards. */
+.md-jersey-photo img,.md-jersey-placeholder{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.md-jersey-photo img{transition:transform .45s var(--ease)}
 .md-jersey-nophoto{color:var(--soft);font-size:var(--t-s)}
 @media (hover:hover){.md-jersey:hover{background:rgba(247,241,228,.06)}.md-jersey:hover img{transform:translateY(-6px) scale(1.02)}}
 .md-jersey:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -1407,11 +1409,12 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
 .md-jersey-sizes{font-size:var(--t-s);color:var(--soft)}
 .md-jersey-cta{margin-top:4px;font-weight:650;color:var(--gold);text-underline-offset:4px}
 .md-jersey:hover .md-jersey-cta{text-decoration:underline}
-.md-unavailable{display:grid;align-content:center;justify-items:start;gap:var(--s2);min-height:220px;padding:var(--s5) 0;color:var(--soft)}
-.md-away .md-unavailable{justify-items:end}
-.md-unavailable p{margin:0;font-stretch:75%;font-weight:800;text-transform:uppercase;font-size:clamp(1.1rem,1.8vw,1.6rem);color:var(--ivory)}
-.md-unavailable span{font-size:var(--t-s)}
-.md-unavailable-mark{width:56px;height:68px;border:1px dashed rgba(247,241,228,.35);clip-path:polygon(25% 0,75% 0,100% 22%,86% 34%,78% 26%,78% 100%,22% 100%,22% 26%,14% 34%,0 22%)}
+/* Side with no jersey in stock: same block as a real jersey, with a muted grey placeholder kit and no price, sizes or link. */
+.md-jersey--unavailable{cursor:default;pointer-events:none}
+.md-ghost{visibility:hidden}
+.md-jersey-placeholder{opacity:.9;filter:drop-shadow(0 10px 22px rgba(0,0,0,.25))}
+.md-jersey--unavailable .md-jersey-name{color:var(--ash);font-weight:650}
+.md-jersey--unavailable .md-jersey-sizes{color:var(--rule)}
 .md-choose{margin:0;padding:var(--s4) var(--edge) 0;text-align:center;font-size:var(--t-xs);font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:var(--soft)}
 .md-offer{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s3) var(--s5);padding:var(--s4) clamp(16px,3vw,40px) var(--s5);text-align:center}
 .md-offer p{margin:0}
@@ -1455,7 +1458,7 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
   .md-card-head{padding:var(--s4) var(--s4) var(--s3)}
   .md-count{margin-left:0;flex-basis:100%}
   .md-side{padding:52px 10px 16px;gap:var(--s3)}
-  .md-side-team{flex-direction:column;align-items:flex-start;gap:6px;min-height:0}
+  .md-side-team{flex-direction:column;align-items:flex-start;gap:6px;min-height:calc(54px + 2 * clamp(1.05rem,5.2vw,1.5rem) * .95)}
   .md-away .md-side-team{flex-direction:column;align-items:flex-end}
   .md-side-team h3{font-size:clamp(1.05rem,5.2vw,1.5rem)}
   .md-ha{display:none}
@@ -1464,11 +1467,10 @@ html[data-account=in] .refer-share{margin-bottom:var(--s6)}
   .md-vs span{font-size:1.2rem}
   .md-jerseys.many{grid-template-columns:1fr}
   .md-jersey{padding:4px 0;gap:6px}
-  .md-jersey-name{font-size:var(--t-s)}
+  .md-jersey-name{font-size:var(--t-s);min-height:2lh}
   .md-jersey-price strong{font-size:var(--t-m)}
   .md-jersey-sizes{font-size:var(--t-xs)}
   .md-jersey-cta{font-size:var(--t-s)}
-  .md-unavailable{min-height:160px;padding:var(--s3) 0}
-  .md-unavailable-mark{width:40px;height:50px}
   .md-offer{padding:var(--s3) 12px var(--s4)}
 }
+

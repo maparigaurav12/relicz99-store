@@ -69,6 +69,19 @@ function sideProducts(c, side, products) {
 const sizesOf = p => (p.sizes || ['S', 'M', 'L', 'XL', 'XXL']).filter(s => !(p.soldOutSizes || []).includes(s));
 const offerPrice = (price, pct) => price - Math.round(price * pct / 100);
 
+/* Grey placeholder jersey for a side with no jersey in stock: a football kit silhouette in concrete grey, inline so it can never break. */
+const PLACEHOLDER_JERSEY = '<svg class="md-jersey-placeholder" viewBox="0 0 500 560" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">' +
+  '<defs><linearGradient id="md-ph-body" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c9c4b8" stop-opacity=".58"/><stop offset=".6" stop-color="#9a948a" stop-opacity=".46"/><stop offset="1" stop-color="#6b665c" stop-opacity=".5"/></linearGradient>' +
+  '<linearGradient id="md-ph-sleeve" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b9b4a8" stop-opacity=".5"/><stop offset="1" stop-color="#6b665c" stop-opacity=".46"/></linearGradient></defs>' +
+  '<path d="M186 34 96 62 18 150l62 62 34-30-4 330c90 16 190 16 280 0l-4-330 34 30 62-62-78-88-90-28c-10 34-118 34-128 0Z" fill="url(#md-ph-body)" stroke="#dad6cd" stroke-opacity=".26" stroke-width="3" stroke-linejoin="round"/>' +
+  '<path d="M96 62 18 150l62 62 34-30 14-104Z" fill="url(#md-ph-sleeve)" opacity=".55"/>' +
+  '<path d="M404 62l78 88-62 62-34-30-14-104Z" fill="url(#md-ph-sleeve)" opacity=".55"/>' +
+  '<path d="M186 34c10 34 118 34 128 0l-16-5c-8 22-88 22-96 0Z" fill="#dad6cd" fill-opacity=".38"/>' +
+  '<path d="M186 34c10 34 118 34 128 0" fill="none" stroke="#f7f1e4" stroke-opacity=".25" stroke-width="4"/>' +
+  '<path d="M80 186c-8 6-16 14-22 22M420 186c8 6 16 14 22 22" fill="none" stroke="#f7f1e4" stroke-opacity=".18" stroke-width="5" stroke-linecap="round"/>' +
+  '<path d="M128 196c-2 100-4 210-6 306M372 196c2 100 4 210 6 306" fill="none" stroke="#100f0d" stroke-opacity=".12" stroke-width="3"/>' +
+  '<path d="M112 486c90 14 186 14 276 0" fill="none" stroke="#f7f1e4" stroke-opacity=".16" stroke-width="3"/>' +
+  '</svg>';
 function jerseyHTML(p, c, side, state) {
   const team = side === 'home' ? c.home_team : c.away_team;
   const teamSlug = crestSlug(team, side === 'home' ? c.home_team_slug : c.away_team_slug) || slugify(team);
@@ -84,13 +97,19 @@ function jerseyHTML(p, c, side, state) {
     '<span class="md-jersey-cta">' + (active ? 'Choose this jersey' : 'View jersey') + ' <span aria-hidden="true">→</span></span></span></a>';
 }
 
-function sideHTML(c, side, products, state) {
+function sideHTML(c, side, products, state, otherCount = 0) {
   const team = side === 'home' ? c.home_team : c.away_team, slug = side === 'home' ? c.home_team_slug : c.away_team_slug;
   const key = crestSlug(team, slug), [a, b] = coloursOf(key);
   const list = sideProducts(c, side, products);
   const body = list.length
     ? (list.length > 1 ? '<p class="md-pick">Pick a kit</p>' : '') + '<div class="md-jerseys' + (list.length > 1 ? ' many' : '') + '">' + list.map(p => jerseyHTML(p, c, side, state)).join('') + '</div>'
-    : '<div class="md-unavailable"><span class="md-unavailable-mark" aria-hidden="true"></span><p>Jersey currently unavailable</p><span>' + esc(team) + ' jerseys aren’t in stock for this match.</span></div>';
+    : (otherCount > 1 ? '<p class="md-pick md-ghost" aria-hidden="true">Pick a kit</p>' : '') + '<div class="md-jerseys' + (otherCount > 1 ? ' many' : '') + '"><div class="md-jersey md-jersey--unavailable" role="img" aria-label="' + esc(team) + ' jersey currently unavailable">' +
+      '<span class="md-jersey-photo">' + PLACEHOLDER_JERSEY + '</span>' +
+      '<span class="md-jersey-text"><span class="md-jersey-name">Jersey currently unavailable</span>' +
+      '<span class="md-jersey-sizes">Not currently in stock</span>' +
+      // Invisible lines matching the real jersey's price lines and call to action, so both sides end level.
+      '<span class="md-jersey-price md-ghost" aria-hidden="true"><strong>&nbsp;</strong>' + (state === 'ACTIVE' ? '<span class="md-jersey-off">&nbsp;</span>' : '') + '</span>' +
+      '<span class="md-jersey-cta md-ghost" aria-hidden="true">&nbsp;</span></span></div></div>';
   return '<div class="md-side md-' + side + (list.length ? '' : ' is-unavailable') + '" style="--team:' + a + ';--team-2:' + b + '" data-md-side="' + side + '">' +
     '<div class="md-side-team">' + crestHTML(team, slug) + '<h3>' + esc(team) + '</h3><span class="md-ha">' + (side === 'home' ? 'Home' : 'Away') + '</span></div>' + body + '</div>';
 }
@@ -115,7 +134,7 @@ function cardHTML(c, products, state, now) {
     (cd ? '<p class="md-count" data-md-countdown="' + esc(state === 'UPCOMING' ? c.opens_at : c.kickoff_at) + '"><span>' + cdLabel + '</span> <strong>' + esc(cd) + '</strong></p>' : '') +
     (state === 'ACTIVE' && !before ? '<p class="md-count"><span>Offer ends</span> <strong>' + esc(kickoffLabel(c.closes_at)) + '</strong></p>' : '') +
     '</header>' +
-    '<div class="md-versus">' + sideHTML(c, 'home', products, state) + '<div class="md-vs" aria-hidden="true"><span>VS</span></div>' + sideHTML(c, 'away', products, state) + '</div>' +
+    '<div class="md-versus">' + sideHTML(c, 'home', products, state, sideProducts(c, 'away', products).length) + '<div class="md-vs" aria-hidden="true"><span>VS</span></div>' + sideHTML(c, 'away', products, state, sideProducts(c, 'home', products).length) + '</div>' +
     (state !== 'CLOSED' ? '<p class="md-choose">' + (state === 'ACTIVE' ? 'Choose your side' : 'Preview the jerseys') + '</p>' : '') +
     offerHTML(c, state, now) + '</article>';
 }
