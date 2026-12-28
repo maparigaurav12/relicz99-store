@@ -51,7 +51,7 @@ svg .fill{fill:currentColor;stroke:none}
 .big{font-size:var(--d-l)}
 p,dd{text-wrap:pretty}
 .brand{font-weight:900;font-stretch:112%;font-size:1.3rem;letter-spacing:-.05em;line-height:1}
-.brand span{color:var(--gold)}
+.brand span,.foot-mark span{color:var(--gold)}
 
 /* Buttons and links */
 .btn{gap:10px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;min-height:var(--btn);padding:0 28px;background:var(--ink);color:var(--ivory);font-weight:650;border:2px solid var(--ink);transition:background .2s,border-color .2s,color .2s,transform .2s var(--ease)}
@@ -288,7 +288,8 @@ p,dd{text-wrap:pretty}
 .foot nav a,.foot-grid>div:last-child a{display:block;padding:7px 0;transition:color .2s;color:var(--soft)}
 .foot nav a[aria-current]{color:var(--ivory);font-weight:650}
 @media (hover:hover){.foot nav a:hover,.foot-grid>div:last-child a:hover{color:var(--gold)}}
-.foot-end{margin-top:var(--s7);color:var(--soft);font-size:var(--t-s)}
+.foot-mark{margin:var(--s7) 0 0 -.05em;font-weight:900;font-stretch:112%;font-size:17.1vw;line-height:.8;letter-spacing:-.06em;white-space:nowrap}
+.foot-end{margin-top:var(--s6);color:var(--soft);font-size:var(--t-s)}
 
 /* Dialogs */
 dialog{color:inherit;border:0;padding:0}

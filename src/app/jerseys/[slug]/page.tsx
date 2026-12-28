@@ -5,7 +5,7 @@ import { ProductBackLink } from '@/components/ProductBackLink';
 import { ProductGrid, RECENT_PHOTO_SIZES } from '@/components/ProductGrid';
 import { ProductRecentlyViewed } from '@/components/ProductRecentlyViewed';
 import { ProductReviewsSection } from '@/components/ProductReviewsSection';
-import { catalogProduct, queryProductDetail, queryListing, toMedia, toReviews } from '@/lib/exeqra-public';
+import { catalogProduct, loadCatalog, queryProductDetail, queryListing, toMedia, toReviews } from '@/lib/exeqra-public';
 import { productPageTitle, productShareImage } from '@/lib/product-meta';
 import { SITE_URL, storeConfig } from '@/lib/store-config';
 import { ProductSizeGuideLink } from '@/components/ProductSizeGuideLink';
@@ -58,7 +58,13 @@ export default async function JerseyProductPage({ params }: Props) {
   }).catch(() => ({ products: [] as typeof product[] }));
 
   const siblings = related.products.filter((p) => p.slug !== product.slug && p.team === product.team).slice(0, 6);
-  const relatedOthers = related.products.filter((p) => p.slug !== product.slug).slice(0, 4);
+  // Live (js/live.js showRelated): same category and a different team first, then everything else, 4 jerseys.
+  const catalogAll = await loadCatalog().catch(() => null);
+  const pool = (catalogAll?.products || []).filter((p) => p.slug !== product.slug && p.hasPage !== false);
+  const relatedOthers = [
+    ...pool.filter((p) => p.category === product.category && p.team !== product.team),
+    ...pool.filter((p) => p.category !== product.category || p.team === product.team),
+  ].slice(0, 4);
 
   const sportPath =
     product.sport === 'Football'
@@ -189,7 +195,7 @@ export default async function JerseyProductPage({ params }: Props) {
       <ProductReviewsSection product={product} initial={reviews} total={reviewTotal} authRuntime={true} />
       {relatedOthers.length ? (
         <section className="block related" data-related>
-          <h2 className="big">You might also like</h2>
+          <h2 className="big">{siblings.length ? 'More jerseys' : 'You might also like'}</h2>
           <ProductGrid products={relatedOthers} className="grid four" photoSizes={RECENT_PHOTO_SIZES} />
         </section>
       ) : null}

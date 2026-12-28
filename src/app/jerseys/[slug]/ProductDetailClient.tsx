@@ -41,6 +41,9 @@ export function ProductDetailClient({
       <Suspense fallback={null}>
         <ProductMatchdayOffer product={product} size={orderSize} livePrice={priceOf(product, orderSize)} />
       </Suspense>
+      {!product.soldOut && product.stockStatus ? (
+        <p className="stock">{product.stockStatus === 'low_stock' ? 'Low stock' : 'In stock'}</p>
+      ) : null}
       <div className="version-row">
         {product.version ? <span className="version-tag">{product.version}</span> : null}
         <button type="button" className="link" onClick={() => ui.openModal('versions')}>

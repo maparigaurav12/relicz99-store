@@ -66,6 +66,11 @@ export function Footer() {
           </a>
         </div>
       </div>
+      {pathname === '/' ? (
+        <p className="foot-mark" aria-hidden="true">
+          RELICZ<span>99</span>
+        </p>
+      ) : null}
       <p className="foot-end">© 2026 Relicz99</p>
     </footer>
   );

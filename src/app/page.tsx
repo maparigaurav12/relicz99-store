@@ -1,5 +1,6 @@
 import { HomePicks, HomePrices } from '@/components/HomePicks';
 import { HomeCollectionRail } from '@/components/HomeCollectionRail';
+import { HomeTeams } from '@/components/HomeTeams';
 import { OpenSizeGuideButton } from '@/components/OpenSizeGuideButton';
 import { ProductCard } from '@/components/ProductCard';
 import { IconArrow } from '@/components/icons';
@@ -47,7 +48,15 @@ export default async function HomePage() {
   const sports = topCategories(catalog.categories);
   const cricket = catalog.categories.find((c) => c.slug === 'cricket' || /^cricket$/i.test(c.name));
   const indiaItems = cricket ? inCategory(catalog.products, cricket) : [];
-  const teams = [...new Set(catalog.products.filter((p) => p.sport === 'Football').map((p) => p.team))].sort().slice(0, 12);
+  const teamNames = [...new Set(catalog.products.map((p) => p.team).filter(Boolean))];
+  const teams = teamNames.map((name) => {
+    const items = catalog.products.filter((p) => p.team === name);
+    const href =
+      items.length === 1
+        ? '/' + items[0].path.replace(/^\//, '')
+        : '/jerseys/?team=' + encodeURIComponent(name);
+    return { name, href, photo: items[0] };
+  });
   const clubItems = club.notFound ? [] : inCollection(catalog.products, '26-27-club-jerseys');
   const awayItems = away.notFound ? [] : inCollection(catalog.products, 'away-days');
   const heroItems = heroLineup(catalog.products);
@@ -202,18 +211,7 @@ export default async function HomePage() {
         />
       ) : null}
 
-      <section className="teams" id="teams" aria-labelledby="teams-title">
-        <div className="teams-list">
-          <h2 id="teams-title">Find your team</h2>
-          <ul data-teams>
-            {teams.map((t) => (
-              <li key={t}>
-                <Link href={'/jerseys/?team=' + encodeURIComponent(t)}>{t}</Link>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </section>
+      <HomeTeams teams={teams} />
 
       <section className="block how" id="how">
         <HowBlock />
