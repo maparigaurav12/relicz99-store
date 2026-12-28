@@ -52,7 +52,7 @@ const ROUTES: Record<string, Record<string, RouteAction>> = {
   '/api/me/profile': { GET: { run: profile.read }, PATCH: { run: profile.edit } },
   '/api/me': { GET: { run: profile.read } },
   '/api/me/orders': { GET: { run: orders.list } },
-  '/api/reviews': { POST: { run: reviews.submit, slow: true } },
+  '/api/reviews': { GET: { run: reviews.eligibility }, POST: { run: reviews.submit, slow: true } },
   '/api/whatsapp-enquiry': { POST: { open: true, enquiry: true } },
   '/api/matchday': {
     GET: { open: true, matchday: true },

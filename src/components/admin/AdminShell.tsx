@@ -65,6 +65,7 @@ export function AdminPageHead({
   return (
     <header className="adm-head">
       <div>
+        <p className="hub-kicker">Relicz99 admin</p>
         <h1 className="big" id="adm-title" tabIndex={-1}>
           {heading}
         </h1>

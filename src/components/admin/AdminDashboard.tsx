@@ -69,7 +69,7 @@ export function AdminDashboard() {
 
   return (
     <>
-      <AdminPageHead title="Dashboard">
+      <AdminPageHead title="Overview">
         <Link className="btn btn-line" href="/admin/orders/">
           View orders
         </Link>
@@ -97,32 +97,45 @@ export function AdminDashboard() {
           ))}
         </div>
       ) : totals ? (
-        <div className="adm-stats">
-          <article className="adm-stat">
-            <strong>{totals.users}</strong>
-            <span>Users · {totals.admins} admin{totals.admins === 1 ? '' : 's'}</span>
-          </article>
-          <article className="adm-stat">
-            <strong>{totals.orders}</strong>
-            <span>Orders · {totals.open_orders} open</span>
-          </article>
-          <article className="adm-stat">
-            <strong>₹{totals.revenue.toLocaleString('en-IN')}</strong>
-            <span>Revenue excluding cancelled</span>
-          </article>
-          <article className="adm-stat">
-            <strong>{totals.creators}</strong>
-            <span>Creators · {totals.active_creators} active</span>
-          </article>
-          <article className="adm-stat">
-            <strong>{totals.coupons}</strong>
-            <span>Coupons · {totals.active_coupons} active</span>
-          </article>
-          <article className="adm-stat">
-            <strong>{data?.orders_by_status.DELIVERED ?? 0}</strong>
-            <span>Delivered orders</span>
-          </article>
-        </div>
+        <>
+          <div className="adm-hero-stats">
+            <article>
+              <p className="hub-kicker">Revenue</p>
+              <strong>₹{totals.revenue.toLocaleString('en-IN')}</strong>
+              <span>Excluding cancelled orders</span>
+            </article>
+            <article>
+              <p className="hub-kicker">Open orders</p>
+              <strong>{totals.open_orders}</strong>
+              <span>{totals.orders} orders in total</span>
+            </article>
+            <article>
+              <p className="hub-kicker">Members</p>
+              <strong>{totals.users}</strong>
+              <span>
+                {totals.admins} admin{totals.admins === 1 ? '' : 's'} · {totals.active_creators} active creators
+              </span>
+            </article>
+          </div>
+          <div className="adm-stats">
+            <article className="adm-stat">
+              <strong>{totals.orders}</strong>
+              <span>Orders</span>
+            </article>
+            <article className="adm-stat">
+              <strong>{totals.creators}</strong>
+              <span>Creators · {totals.active_creators} active</span>
+            </article>
+            <article className="adm-stat">
+              <strong>{totals.coupons}</strong>
+              <span>Coupons · {totals.active_coupons} active</span>
+            </article>
+            <article className="adm-stat">
+              <strong>{data?.orders_by_status.DELIVERED ?? 0}</strong>
+              <span>Delivered</span>
+            </article>
+          </div>
+        </>
       ) : null}
 
       {data?.orders_by_status ? (
@@ -176,7 +189,7 @@ export function AdminDashboard() {
                     {o.customer_name || '—'}
                     <span className="adm-sub">{o.customer_phone}</span>
                   </td>
-                  <td data-label="Total">₹{o.total_amount ?? 0}</td>
+                  <td data-label="Total">₹{(o.total_amount ?? 0).toLocaleString('en-IN')}</td>
                   <td data-label="Status">
                     <span className="adm-badge">{o.order_status}</span>
                   </td>

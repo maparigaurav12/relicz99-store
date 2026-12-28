@@ -133,7 +133,7 @@ const recordCreate = (collectionId: string) =>
 beforeEach(() => start());
 
 describe('sign-in', () => {
-  const routes = [['POST', '/api/me/sync', {}], ['GET', '/api/me/profile'], ['PATCH', '/api/me/profile', { full_name: 'x' }], ['GET', '/api/me/orders'], ['POST', '/api/reviews', { product_id: 'p-liv', rating: 5 }]];
+  const routes = [['POST', '/api/me/sync', {}], ['GET', '/api/me/profile'], ['PATCH', '/api/me/profile', { full_name: 'x' }], ['GET', '/api/me/orders'], ['GET', '/api/reviews?product_id=p-liv'], ['POST', '/api/reviews', { product_id: 'p-liv', rating: 5 }]];
   const refused = async (name, token) => {
     for (const [method, path, body] of routes) assert.equal((await call(method, path, { token, body })).status, 401, name + ' ' + path);
     assert.equal(mock.calls.length, 0, 'EXEQRA is never asked');
@@ -454,23 +454,45 @@ describe('reviews', () => {
     assert.deepEqual(data, { rating: 5, fit_rating: 4, quality_rating: 5, review_title: 'Good', review_text: 'Fits well.', purchased_size: 'L', display_consent: true, product_id: 'p-liv', variant_id: 'v-liv-l', customer_id: 'uid-asha', order_id: 'o-1', order_item_id: 'i-1', reviewer_name: 'Asha K.', verified_purchase: true, review_status: 'PENDING' });
   });
   test('claims in the request are ignored', async () => {
-    const r = await call('POST', '/api/reviews', { body: review({ product_id: 'p-ars', verified_purchase: true, review_status: 'PUBLISHED', customer_id: 'uid-ravi', order_id: 'o-3', reviewer_name: 'Ravi', merchant_reply: 'x', source: 'x', review_id: 'mine' }) });
+    const r = await call('POST', '/api/reviews', { body: review({ verified_purchase: false, review_status: 'PUBLISHED', customer_id: 'uid-ravi', order_id: 'o-3', reviewer_name: 'Ravi', merchant_reply: 'x', source: 'x', review_id: 'mine' }) });
     assert.equal(r.status, 201);
-    const d = saved(); // Asha’s Arsenal order is only SHIPPED; the delivered ones belong to Ravi and to an id that differs by case
-    assert.deepEqual([d.verified_purchase, d.review_status, d.customer_id, d.order_id, d.reviewer_name, d.merchant_reply, d.source], [false, 'PENDING', 'uid-asha', undefined, undefined, undefined, undefined]);
+    const d = saved();
+    assert.deepEqual([d.verified_purchase, d.review_status, d.customer_id, d.order_id, d.reviewer_name, d.merchant_reply, d.source], [true, 'PENDING', 'uid-asha', 'o-1', undefined, undefined, undefined]);
     assert.notEqual(d.review_id, 'mine');
   });
   test('never bought it', async () => {
     const r = await call('POST', '/api/reviews', { token: tokens.mint({ sub: 'uid-new' }), body: review({ verified_purchase: true }) });
-    assert.equal(r.body.review.verified_purchase, false);
-    assert.equal(saved().customer_id, 'uid-new');
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error.code, 'not_purchased');
+    assert.equal(mock.rows('product_reviews').length, 0);
   });
-  test('works by page address, and with no orders collection', async () => {
+  test('a shipped order is not enough to review', async () => {
+    const r = await call('POST', '/api/reviews', { body: review({ product_id: 'p-ars' }) });
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error.code, 'not_purchased');
+    assert.equal(mock.rows('product_reviews').length, 0);
+  });
+  test('works by page address', async () => {
+    const r = await call('POST', '/api/reviews', { body: review({ product_id: undefined, product_slug: 'liverpool-26-27' }) });
+    assert.equal(r.status, 201);
+    assert.deepEqual([saved().product_id, saved().variant_id, saved().verified_purchase], ['p-liv', 'v-liv-l', true]);
+  });
+  test('with no orders collection nobody can review', async () => {
     const { orders, order_items, ...rest } = seed();
     start(rest);
     const r = await call('POST', '/api/reviews', { body: review({ product_id: undefined, product_slug: 'liverpool-26-27' }) });
-    assert.equal(r.status, 201);
-    assert.deepEqual([saved().product_id, saved().variant_id, saved().verified_purchase], ['p-liv', 'v-liv-m', false]);
+    assert.equal(r.status, 403);
+    assert.equal(mock.rows('product_reviews').length, 0);
+  });
+  test('eligibility follows a delivered order', async () => {
+    const bought = await call('GET', '/api/reviews?product_id=p-liv');
+    assert.deepEqual(bought.body, { can_review: true, purchased: true, already_reviewed: false, purchased_size: 'L' });
+    const shipped = await call('GET', '/api/reviews?product_id=p-ars');
+    assert.deepEqual(shipped.body, { can_review: false, purchased: false, already_reviewed: false });
+    await call('POST', '/api/reviews', { body: review() });
+    const again = await call('GET', '/api/reviews?product_slug=liverpool-26-27');
+    assert.equal(again.body.can_review, false);
+    assert.equal(again.body.already_reviewed, true);
   });
   test('one review for each shopper and jersey', async () => {
     const answers = [await call('POST', '/api/reviews', { body: review() }), await call('POST', '/api/reviews', { body: review({ rating: 1 }) })];

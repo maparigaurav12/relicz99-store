@@ -1,5 +1,6 @@
 'use client';
 
+import { AdminFormModal, AdminWaitModal } from '@/components/admin/AdminFormSection';
 import { AdminPageHead, AdminTableSkeleton, istLabel } from '@/components/admin/AdminShell';
 import { authApi } from '@/lib/auth-client';
 import { useCallback, useEffect, useState } from 'react';
@@ -92,8 +93,15 @@ function UsersBody() {
 
   const openUser = async (uid: string) => {
     setSelectedUser(uid);
-    const data = (await authApi('/api/admin/users/' + encodeURIComponent(uid))) as { profile: UserProfile };
-    setUserDetail(data.profile);
+    setUserDetail(null);
+    setError('');
+    try {
+      const data = (await authApi('/api/admin/users/' + encodeURIComponent(uid))) as { profile: UserProfile };
+      setUserDetail(data.profile);
+    } catch (e) {
+      setSelectedUser(null);
+      setListError((e as { message?: string }).message || 'User couldn’t load.');
+    }
   };
 
   const saveUser = async () => {
@@ -181,6 +189,12 @@ function UsersBody() {
         )}
       </AdminPageHead>
 
+      {listError ? (
+        <p className="adm-banner" role="alert">
+          {listError}
+        </p>
+      ) : null}
+
       <div className="adm-filters adm-tabs" role="tablist" aria-label="Users or creators">
         <button type="button" role="tab" aria-selected={tab === 'users'} aria-pressed={tab === 'users'} onClick={() => setTab('users')}>
           Users
@@ -195,13 +209,6 @@ function UsersBody() {
           Creators
         </button>
       </div>
-
-      {listError ? (
-        <p className="adm-banner" role="alert">
-          {listError}
-        </p>
-      ) : null}
-
       <div className="adm-tools">
         <label className="adm-search">
           Search
@@ -310,22 +317,28 @@ function UsersBody() {
         </table>
       )}
 
-      <dialog className="adm-drawer" open={!!selectedUser && !!userDetail}>
-        {userDetail ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void saveUser();
-            }}
+      {selectedUser && !userDetail ? (
+        <AdminWaitModal label="Loading user…" onClose={() => setSelectedUser(null)} />
+      ) : null}
+
+      {selectedUser && userDetail ? (
+          <AdminFormModal
+            title={'User ' + String(userDetail.firebase_uid || '')}
+            error={error}
+            onClose={() => setSelectedUser(null)}
+            onSubmit={() => void saveUser()}
+            footer={
+              <>
+                <button type="button" className="btn btn-line" onClick={() => setSelectedUser(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-gold">
+                  Save user
+                </button>
+              </>
+            }
           >
-            <div className="drawer-head">
-              <h2>User {String(userDetail.firebase_uid || '')}</h2>
-              <button type="button" className="icon" aria-label="Close" onClick={() => setSelectedUser(null)}>
-                ×
-              </button>
-            </div>
-            {error ? <p className="adm-banner">{error}</p> : null}
-            <div className="adm-form-body adm-grid">
+            <div className="adm-grid">
               <UserField label="Role" name="role" value={userDetail} onChange={setUserDetail} as="select" options={['user', 'admin']} />
               <UserField label="Email" name="email" value={userDetail} onChange={setUserDetail} />
               <UserField label="Phone" name="phone" value={userDetail} onChange={setUserDetail} />
@@ -360,34 +373,27 @@ function UsersBody() {
                 Store credit: ₹{String(userDetail.store_credit ?? 0)} · Orders: {String(userDetail.order_count ?? 0)}
               </p>
             </div>
-            <div className="adm-form-foot">
-              <button type="button" className="btn btn-line" onClick={() => setSelectedUser(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-gold">
-                Save user
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </dialog>
+          </AdminFormModal>
+      ) : null}
 
-      <dialog className="adm-drawer" open={!!userForm}>
-        {userForm ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void createUser();
-            }}
+      {userForm ? (
+          <AdminFormModal
+            title="New user"
+            error={error}
+            onClose={() => setUserForm(null)}
+            onSubmit={() => void createUser()}
+            footer={
+              <>
+                <button type="button" className="btn btn-line" onClick={() => setUserForm(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-gold">
+                  Create user
+                </button>
+              </>
+            }
           >
-            <div className="drawer-head">
-              <h2>New user</h2>
-              <button type="button" className="icon" aria-label="Close" onClick={() => setUserForm(null)}>
-                ×
-              </button>
-            </div>
-            {error ? <p className="adm-banner">{error}</p> : null}
-            <div className="adm-form-body adm-grid">
+            <div className="adm-grid">
               <p className="adm-help adm-wide">
                 Create a store user record. Use the Firebase uid from the account that will sign in.
               </p>
@@ -436,45 +442,29 @@ function UsersBody() {
                 </select>
               </p>
             </div>
-            <div className="adm-form-foot">
-              <button type="button" className="btn btn-line" onClick={() => setUserForm(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-gold">
-                Create user
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </dialog>
+          </AdminFormModal>
+      ) : null}
 
-      <dialog className="adm-drawer" open={!!creatorForm}>
-        {creatorForm ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void saveCreator();
-            }}
+      {creatorForm ? (
+          <AdminFormModal
+            title={creatorForm.creator_id ? 'Edit creator' : 'New creator'}
+            error={error}
+            onClose={() => setCreatorForm(null)}
+            onSubmit={() => void saveCreator()}
+            footer={
+              <>
+                <button type="button" className="btn btn-line" onClick={() => setCreatorForm(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-gold">
+                  Save creator
+                </button>
+              </>
+            }
           >
-            <div className="drawer-head">
-              <h2>{creatorForm.creator_id ? 'Edit creator' : 'New creator'}</h2>
-              <button type="button" className="icon" aria-label="Close" onClick={() => setCreatorForm(null)}>
-                ×
-              </button>
-            </div>
-            {error ? <p className="adm-banner">{error}</p> : null}
             <CreatorFormFields form={creatorForm} setForm={setCreatorForm} />
-            <div className="adm-form-foot">
-              <button type="button" className="btn btn-line" onClick={() => setCreatorForm(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-gold">
-                Save creator
-              </button>
-            </div>
-          </form>
-        ) : null}
-      </dialog>
+          </AdminFormModal>
+      ) : null}
     </>
   );
 }
@@ -520,7 +510,7 @@ function CreatorFormFields({
   setForm: (f: Partial<CreatorRow>) => void;
 }) {
   return (
-    <div className="adm-form-body adm-grid">
+    <div className="adm-grid">
       <p className="field">
         <label>Name</label>
         <input value={form.creator_name || ''} onChange={(e) => setForm({ ...form, creator_name: e.target.value })} required />

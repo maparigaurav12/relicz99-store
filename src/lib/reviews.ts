@@ -87,6 +87,75 @@ const publicName = (full: string | undefined) => {
   return first ? first + (rest.length ? ' ' + [...rest.at(-1)!][0].toUpperCase() + '.' : '') : undefined;
 };
 
+const reviewIdFor = (uid: string, productId: unknown) =>
+  'rev_' +
+  createHash('sha256')
+    .update(JSON.stringify([uid, productId]))
+    .digest('hex')
+    .slice(0, 32);
+
+async function productOf(db: ExeqraDb, product_id?: string, product_slug?: string) {
+  if (!product_id && !product_slug) {
+    throw new HttpError(400, 'check_fields', 'Check the marked fields.', {
+      product_id: 'Say which jersey this is about.',
+    });
+  }
+  const products = await db.list('products', product_id ? { product_id } : { slug: product_slug! });
+  if (!products) throw new HttpError(503, 'not_open', 'Reviews aren’t open yet.');
+  const product = products[0]?.data;
+  if (!product?.product_id) throw new HttpError(404, 'no_product', 'We couldn’t find that jersey.');
+  return product;
+}
+
+async function deliveredPurchase(
+  db: ExeqraDb,
+  auth: AuthUser,
+  productId: unknown,
+  preferredSize?: string,
+) {
+  const bought = (await ordersOf(db, auth.uid, auth))
+    .filter((o) => statusOf(o) === 'DELIVERED')
+    .flatMap((o) =>
+      o.items
+        .filter((i) => i.product_id === productId)
+        .map((item) => ({ order: o, item })),
+    );
+  return bought.find((b) => b.item.size === preferredSize) || bought[0];
+}
+
+async function alreadyReviewed(db: ExeqraDb, uid: string, productId: unknown) {
+  const review_id = reviewIdFor(uid, productId);
+  const rows = await db.list('reviews', { review_id });
+  return Boolean(rows?.some((r) => r.data.review_id === review_id || r.data.customer_id === uid));
+}
+
+export async function eligibility({
+  db,
+  auth,
+  request,
+}: {
+  db: ExeqraDb;
+  auth: AuthUser;
+  request: Request;
+  settings: AppSettings;
+}) {
+  const url = new URL(request.url);
+  const product_id = url.searchParams.get('product_id')?.trim() || undefined;
+  const product_slug = url.searchParams.get('product_slug')?.trim() || undefined;
+  const product = await productOf(db, product_id, product_slug);
+  const match = await deliveredPurchase(db, auth, product.product_id);
+  const reviewed = await alreadyReviewed(db, auth.uid, product.product_id);
+  return {
+    status: 200,
+    body: {
+      can_review: Boolean(match) && !reviewed,
+      purchased: Boolean(match),
+      already_reviewed: reviewed,
+      purchased_size: match?.item.size ? String(match.item.size) : undefined,
+    },
+  };
+}
+
 export async function submit({
   db,
   auth,
@@ -103,21 +172,7 @@ export async function submit({
     settings.reviews,
   );
   const user = await ensureUser(db, auth);
-
-  const products = await db.list('products', product_id ? { product_id } : { slug: product_slug! });
-  if (!products) throw new HttpError(503, 'not_open', 'Reviews aren’t open yet.');
-  const product = products[0]?.data;
-  if (!product?.product_id) throw new HttpError(404, 'no_product', 'We couldn’t find that jersey.');
-
-  const bought = (await ordersOf(db, auth.uid, auth))
-    .filter((o) => statusOf(o) === 'DELIVERED')
-    .flatMap((o) =>
-      o.items
-        .filter((i) => i.product_id === product.product_id)
-        .map((item) => ({ order: o, item })),
-    );
-  const match = bought.find((b) => b.item.size === review.purchased_size) || bought[0];
-  if (match?.item.size) review.purchased_size = String(match.item.size);
+  const product = await productOf(db, product_id, product_slug);
 
   const variants = (await db.list('variants', { product_id: String(product.product_id) })) || [];
   if (variant_id && !variants.some((v) => v.data.variant_id === variant_id)) {
@@ -125,27 +180,33 @@ export async function submit({
       variant_id: 'That size doesn’t belong to this jersey.',
     });
   }
+
+  const match = await deliveredPurchase(db, auth, product.product_id, review.purchased_size);
+  if (!match) {
+    throw new HttpError(
+      403,
+      'not_purchased',
+      'Only customers who received this jersey can write a review.',
+    );
+  }
+  if (match.item.size) review.purchased_size = String(match.item.size);
+
   const variant =
-    match?.item.variant_id ||
+    match.item.variant_id ||
     variants.find((v) => v.data.size === review.purchased_size)?.data.variant_id ||
     variant_id;
 
-  const review_id =
-    'rev_' +
-    createHash('sha256')
-      .update(JSON.stringify([auth.uid, product.product_id]))
-      .digest('hex')
-      .slice(0, 32);
+  const review_id = reviewIdFor(auth.uid, product.product_id);
   const data: Record<string, unknown> = {
     ...review,
     review_id,
     product_id: product.product_id,
     variant_id: variant,
     customer_id: auth.uid,
-    order_id: match && (match.order.data.order_id || match.order.id),
-    order_item_id: match?.item.order_item_id,
+    order_id: match.order.data.order_id || match.order.id,
+    order_item_id: match.item.order_item_id,
     reviewer_name: publicName(typeof user.data.full_name === 'string' ? user.data.full_name : undefined),
-    verified_purchase: Boolean(match),
+    verified_purchase: true,
     review_status: 'PENDING',
     source: settings.reviews.source || undefined,
   };

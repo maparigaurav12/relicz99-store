@@ -1,5 +1,7 @@
 'use client';
 
+import { AdminFormModal, AdminWaitModal } from '@/components/admin/AdminFormSection';
+import { AdminSearchSelect } from '@/components/admin/AdminSearchSelect';
 import { AdminPageHead, AdminTableSkeleton, istLabel } from '@/components/admin/AdminShell';
 import { authApi } from '@/lib/auth-client';
 import { useCallback, useEffect, useState } from 'react';
@@ -324,104 +326,110 @@ function OrdersBody() {
       </div>
       )}
 
-      <dialog className="adm-drawer" open={!!selected}>
-        {detail ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
+      {selected && !detail ? (
+        <AdminWaitModal
+          label="Loading order…"
+          onClose={() => {
+            setSelected(null);
+            setCreating(false);
+            setDetail(null);
+          }}
+        />
+      ) : null}
+
+      {selected && detail ? (
+          <AdminFormModal
+            title={creating ? 'New order' : 'Order ' + detail.order.order_id}
+            error={formError}
+            wide
+            onClose={() => {
+              setSelected(null);
+              setCreating(false);
+              setDetail(null);
             }}
+            onSubmit={() => void save()}
+            footer={
+              <>
+                <button
+                  type="button"
+                  className="btn btn-line"
+                  onClick={() => {
+                    setSelected(null);
+                    setCreating(false);
+                    setDetail(null);
+                  }}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-gold">
+                  Save order
+                </button>
+              </>
+            }
           >
-            <div className="drawer-head">
-              <h2>{creating ? 'New manual order' : 'Order ' + detail.order.order_id}</h2>
-              <button type="button" className="icon" aria-label="Close" onClick={() => setSelected(null)}>
-                ×
-              </button>
-            </div>
-            {formError ? (
-              <p className="adm-banner" role="alert">
-                {formError}
-              </p>
-            ) : null}
-            <p className="adm-help adm-wide">
+            <p className="adm-help">
               Removed lines stay in EXEQRA with zero value and “(Removed)” in the name; they are excluded from totals.
             </p>
-            <div className="adm-form-body">
-              <fieldset className="adm-fs">
-                <legend>Customer</legend>
-                <CustomerFields catalog={catalog} detail={detail} setDetail={setDetail} />
-              </fieldset>
-              <OrderLinesEditor catalog={catalog} detail={detail} setDetail={setDetail} />
-              <fieldset className="adm-fs">
-                <legend>Totals &amp; status</legend>
-                <div className="adm-grid">
-                  <div className="field">
-                    <label>Status</label>
-                    <select
-                      value={detail.order.order_status || 'CONFIRMED'}
-                      onChange={(e) => setDetail({ ...detail, order: { ...detail.order, order_status: e.target.value } })}
-                    >
-                      {STATUSES.map((s) => (
-                        <option key={s} value={s}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <CouponCreatorFields catalog={catalog} detail={detail} setDetail={setDetail} />
-                  <div className="field">
-                    <label>Shipping (₹)</label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={detail.order.shipping_amount ?? 0}
-                      onChange={(e) =>
-                        setDetail({
-                          ...detail,
-                          order: { ...detail.order, shipping_amount: Number(e.target.value) || 0 },
-                        })
-                      }
-                    />
-                  </div>
-                  <div className="field adm-wide">
-                    <label>Notes</label>
-                    <textarea
-                      rows={3}
-                      value={detail.order.notes || ''}
-                      onChange={(e) => setDetail({ ...detail, order: { ...detail.order, notes: e.target.value } })}
-                    />
-                  </div>
+            <fieldset className="adm-fs">
+              <legend>Customer</legend>
+              <CustomerFields catalog={catalog} detail={detail} setDetail={setDetail} />
+            </fieldset>
+            <OrderLinesEditor catalog={catalog} detail={detail} setDetail={setDetail} />
+            <fieldset className="adm-fs">
+              <legend>Totals &amp; status</legend>
+              <div className="adm-grid">
+                <div className="field">
+                  <label>Status</label>
+                  <select
+                    value={detail.order.order_status || 'CONFIRMED'}
+                    onChange={(e) => setDetail({ ...detail, order: { ...detail.order, order_status: e.target.value } })}
+                  >
+                    {STATUSES.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
                 </div>
-                {quoteError ? (
-                  <p className="adm-banner" role="alert">
-                    {quoteError}
-                  </p>
-                ) : null}
-                {quote ? (
-                  <p className="adm-help">
-                    Preview: subtotal ₹{quote.subtotal}, discount ₹{quote.discount_amount}, shipping ₹{quote.shipping_amount}, total ₹
-                    {quote.total_amount}
-                    {quote.coupon_reject_reason ? ' — ' + quote.coupon_reject_reason : ''}
-                  </p>
-                ) : null}
-              </fieldset>
-            </div>
-            <div className="adm-form-foot">
-              <button type="button" className="btn btn-line" onClick={() => setSelected(null)}>
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-gold">
-                Save order
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="adm-wait">
-            <span className="adm-spinner" aria-hidden="true" />
-            <p role="status">Loading order…</p>
-          </div>
-        )}
-      </dialog>
+                <CouponCreatorFields catalog={catalog} detail={detail} setDetail={setDetail} />
+                <div className="field">
+                  <label>Shipping (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={detail.order.shipping_amount ?? 0}
+                    onChange={(e) =>
+                      setDetail({
+                        ...detail,
+                        order: { ...detail.order, shipping_amount: Number(e.target.value) || 0 },
+                      })
+                    }
+                  />
+                </div>
+                <div className="field adm-wide">
+                  <label>Notes</label>
+                  <textarea
+                    rows={3}
+                    value={detail.order.notes || ''}
+                    onChange={(e) => setDetail({ ...detail, order: { ...detail.order, notes: e.target.value } })}
+                  />
+                </div>
+              </div>
+              {quoteError ? (
+                <p className="adm-banner" role="alert">
+                  {quoteError}
+                </p>
+              ) : null}
+              {quote ? (
+                <p className="adm-help">
+                  Preview: subtotal ₹{quote.subtotal}, discount ₹{quote.discount_amount}, shipping ₹{quote.shipping_amount}, total ₹
+                  {quote.total_amount}
+                  {quote.coupon_reject_reason ? ' — ' + quote.coupon_reject_reason : ''}
+                </p>
+              ) : null}
+            </fieldset>
+          </AdminFormModal>
+      ) : null}
     </>
   );
 }
@@ -435,39 +443,31 @@ function CustomerFields({
   detail: { order: OrderRow; items: LineItem[] };
   setDetail: (v: { order: OrderRow; items: LineItem[] }) => void;
 }) {
-  const [userSearch, setUserSearch] = useState('');
   const users = catalog?.users || [];
-  const q = userSearch.trim().toLowerCase();
-  const filteredUsers = q
-    ? users.filter((u) =>
-        [u.firebase_uid, u.full_name, u.email, u.phone].join(' ').toLowerCase().includes(q),
-      )
-    : users;
 
   return (
     <div className="adm-grid">
       {catalog ? (
         <div className="field adm-wide">
-          <label htmlFor="adm-user-search">Link user (optional)</label>
-          <input
-            id="adm-user-search"
-            type="search"
-            placeholder="Search name, email, phone, uid"
-            value={userSearch}
-            onChange={(e) => setUserSearch(e.target.value)}
-          />
-          <select
-            id="adm-user-pick"
+          <AdminSearchSelect
+            label="Link user (optional)"
             value={detail.order.firebase_uid || ''}
-            onChange={(e) => {
-              if (!e.target.value) {
+            emptyLabel="Guest (no Firebase uid)"
+            placeholder="Search name, email, phone, uid"
+            options={users.map((u) => ({
+              value: u.firebase_uid,
+              label: u.full_name || u.email || u.phone || u.firebase_uid,
+              hint: [u.email, u.phone, u.firebase_uid].filter(Boolean).join(' · '),
+            }))}
+            onChange={(uid) => {
+              if (!uid) {
                 setDetail({
                   ...detail,
                   order: { ...detail.order, firebase_uid: '' },
                 });
                 return;
               }
-              const u = users.find((x) => x.firebase_uid === e.target.value);
+              const u = users.find((x) => x.firebase_uid === uid);
               setDetail({
                 ...detail,
                 order: {
@@ -480,14 +480,7 @@ function CustomerFields({
                 },
               });
             }}
-          >
-            <option value="">Guest (no Firebase uid)</option>
-            {filteredUsers.map((u) => (
-              <option key={u.firebase_uid} value={u.firebase_uid}>
-                {[u.full_name, u.email, u.phone, u.firebase_uid].filter(Boolean).join(' · ')}
-              </option>
-            ))}
-          </select>
+          />
         </div>
       ) : null}
       <div className="field">
@@ -562,11 +555,23 @@ function CouponCreatorFields({
   return (
     <>
       <div className="field">
-        <label>Coupon</label>
-        <select
+        <AdminSearchSelect
+          label="Coupon"
           value={couponSelectValue}
-          onChange={(e) => {
-            const v = e.target.value;
+          emptyLabel="No coupon"
+          placeholder="Search coupon code"
+          options={coupons.map((c) => {
+            const disc =
+              c.discount_value != null
+                ? `${c.discount_value}${c.discount_type === 'FIXED' ? ' INR' : '%'}`
+                : '';
+            return {
+              value: c.coupon_id,
+              label: c.code,
+              hint: [c.coupon_type, disc, c.is_active === false ? 'inactive' : ''].filter(Boolean).join(' · '),
+            };
+          })}
+          onChange={(v) => {
             if (!v) {
               setDetail({
                 ...detail,
@@ -584,41 +589,26 @@ function CouponCreatorFields({
               },
             });
           }}
-        >
-          <option value="">No coupon</option>
-          {coupons.map((c) => {
-            const disc =
-              c.discount_value != null
-                ? ` — ${c.discount_value}${c.discount_type === 'FIXED' ? ' INR' : '%'}`
-                : '';
-            const inactive = c.is_active === false ? ' [inactive]' : '';
-            return (
-              <option key={c.coupon_id} value={c.coupon_id}>
-                {c.code} ({c.coupon_type}
-                {disc}){inactive}
-              </option>
-            );
-          })}
-        </select>
+        />
       </div>
       <div className="field">
-        <label>Creator</label>
-        <select
+        <AdminSearchSelect
+          label="Creator"
           value={detail.order.creator_id || ''}
-          onChange={(e) =>
+          emptyLabel="No creator"
+          placeholder="Search creator"
+          options={creators.map((c) => ({
+            value: c.creator_id,
+            label: c.creator_name,
+            hint: c.creator_id + (c.is_active === false ? ' · inactive' : ''),
+          }))}
+          onChange={(creator_id) =>
             setDetail({
               ...detail,
-              order: { ...detail.order, creator_id: e.target.value },
+              order: { ...detail.order, creator_id },
             })
           }
-        >
-          <option value="">No creator</option>
-          {creators.map((c) => (
-            <option key={c.creator_id} value={c.creator_id}>
-              {c.creator_name} ({c.creator_id}){c.is_active === false ? ' [inactive]' : ''}
-            </option>
-          ))}
-        </select>
+        />
       </div>
       {showCreatorHint ? (
         <p className="adm-help adm-wide">
@@ -644,22 +634,23 @@ function OrderLinesEditor({
       {detail.items.map((line, idx) => (
         <div key={line.order_item_id || idx} className="adm-grid" style={{ marginBottom: '1rem' }}>
           <div className="field">
-            <label>Product</label>
-            <select
+            <AdminSearchSelect
+              label="Product"
               value={line.product_id}
-              onChange={(e) => {
+              emptyLabel="Choose a jersey"
+              placeholder="Search jersey or team"
+              allowEmpty
+              options={(catalog?.products || []).map((p) => ({
+                value: p.product_id,
+                label: p.product_name,
+                hint: '₹' + p.selling_price,
+              }))}
+              onChange={(product_id) => {
                 const items = [...detail.items];
-                items[idx] = { ...items[idx], product_id: e.target.value, size: '' };
+                items[idx] = { ...items[idx], product_id, size: '' };
                 setDetail({ ...detail, items });
               }}
-            >
-              <option value="">Choose…</option>
-              {(catalog?.products || []).map((p) => (
-                <option key={p.product_id} value={p.product_id}>
-                  {p.product_name}
-                </option>
-              ))}
-            </select>
+            />
           </div>
           <div className="field">
             <label>Size</label>

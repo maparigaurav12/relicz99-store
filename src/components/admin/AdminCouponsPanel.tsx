@@ -1,5 +1,7 @@
 'use client';
 
+import { AdminFormModal } from '@/components/admin/AdminFormSection';
+import { AdminSearchMulti, AdminSearchSelect } from '@/components/admin/AdminSearchSelect';
 import { AdminPageHead, AdminTableSkeleton } from '@/components/admin/AdminShell';
 import { isoToIstDatetimeLocal, istDatetimeLocalToIso } from '@/lib/admin-datetime';
 import { authApi } from '@/lib/auth-client';
@@ -27,6 +29,8 @@ type CouponRow = {
 };
 
 type CreatorOption = { creator_id: string; creator_name: string; is_active?: boolean };
+type CampaignOption = { campaign_id?: string; match_title?: string; home_team?: string; away_team?: string };
+type ProductOption = { product_id: string; name?: string; team?: string };
 
 export function AdminCouponsPanel() {
   return <CouponsBody />;
@@ -37,18 +41,31 @@ function CouponsBody() {
   const [loading, setLoading] = useState(true);
   const [listError, setListError] = useState('');
   const [creators, setCreators] = useState<CreatorOption[]>([]);
+  const [campaigns, setCampaigns] = useState<CampaignOption[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
   const [active, setActive] = useState('');
   const [form, setForm] = useState<Partial<CouponRow> | null>(null);
   const [error, setError] = useState('');
 
-  const loadCreators = useCallback(async () => {
+  const loadLookups = useCallback(async () => {
     try {
       const data = (await authApi('/api/admin/creators')) as { creators: CreatorOption[] };
       setCreators(data.creators || []);
     } catch {
       setCreators([]);
+    }
+    try {
+      const matchday = (await authApi('/api/admin/matchday')) as {
+        campaigns?: CampaignOption[];
+        products?: ProductOption[];
+      };
+      setCampaigns(matchday.campaigns || []);
+      setProducts(matchday.products || []);
+    } catch {
+      setCampaigns([]);
+      setProducts([]);
     }
   }, []);
 
@@ -70,8 +87,8 @@ function CouponsBody() {
   }, [query, type, active]);
 
   useEffect(() => {
-    void loadCreators();
-  }, [loadCreators]);
+    void loadLookups();
+  }, [loadLookups]);
 
   useEffect(() => {
     void load();
@@ -79,7 +96,11 @@ function CouponsBody() {
 
   const open = async (id: string) => {
     const data = (await authApi('/api/admin/coupons/' + encodeURIComponent(id))) as { coupon: CouponRow };
-    setForm(data.coupon);
+    setForm({
+      ...data.coupon,
+      starts_at: data.coupon.starts_at ? isoToIstDatetimeLocal(data.coupon.starts_at) : data.coupon.starts_at,
+      ends_at: data.coupon.ends_at ? isoToIstDatetimeLocal(data.coupon.ends_at) : data.coupon.ends_at,
+    });
   };
 
   const save = async () => {
@@ -192,33 +213,33 @@ function CouponsBody() {
       </table>
       )}
 
-      <dialog className="adm-drawer" open={!!form}>
-        {form ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void save();
-            }}
-          >
-            <div className="drawer-head">
-              <h2>{form.coupon_id ? 'Edit coupon' : 'New coupon'}</h2>
-              <button type="button" className="icon" aria-label="Close" onClick={() => setForm(null)}>
-                ×
-              </button>
-            </div>
-            {error ? <p className="adm-banner">{error}</p> : null}
-            <CouponFormFields form={form} setForm={setForm} creators={creators} />
-            <div className="adm-form-foot">
+      {form ? (
+        <AdminFormModal
+          title={form.coupon_id ? 'Edit coupon' : 'New coupon'}
+          error={error}
+          wide
+          onClose={() => setForm(null)}
+          onSubmit={() => void save()}
+          footer={
+            <>
               <button type="button" className="btn btn-line" onClick={() => setForm(null)}>
                 Cancel
               </button>
               <button type="submit" className="btn btn-gold">
                 Save coupon
               </button>
-            </div>
-          </form>
-        ) : null}
-      </dialog>
+            </>
+          }
+        >
+          <CouponFormFields
+            form={form}
+            setForm={setForm}
+            creators={creators}
+            campaigns={campaigns}
+            products={products}
+          />
+        </AdminFormModal>
+      ) : null}
     </>
   );
 }
@@ -227,10 +248,14 @@ function CouponFormFields({
   form,
   setForm,
   creators,
+  campaigns,
+  products,
 }: {
   form: Partial<CouponRow>;
   setForm: (f: Partial<CouponRow>) => void;
   creators: CreatorOption[];
+  campaigns: CampaignOption[];
+  products: ProductOption[];
 }) {
   const startsLocal = form.starts_at?.includes('T') && !form.starts_at.includes('+')
     ? form.starts_at
@@ -239,8 +264,13 @@ function CouponFormFields({
     ? form.ends_at
     : isoToIstDatetimeLocal(form.ends_at);
 
+  const productIds = String(form.eligible_product_ids || '')
+    .split(/[,;|\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
   return (
-    <div className="adm-form-body adm-grid">
+    <div className="adm-grid">
       <p className="field">
         <label>Code</label>
         <input value={form.code || ''} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} required />
@@ -320,32 +350,49 @@ function CouponFormFields({
           onChange={(e) => setForm({ ...form, commission_value_override: Number(e.target.value) })}
         />
       </p>
-      <p className="field adm-wide">
-        <label>Eligible product ids (comma-separated)</label>
-        <input
-          value={form.eligible_product_ids || ''}
-          onChange={(e) => setForm({ ...form, eligible_product_ids: e.target.value })}
+      <div className="field adm-wide">
+        <AdminSearchMulti
+          label="Eligible jerseys"
+          values={productIds}
+          placeholder="Search jersey or team"
+          options={products.map((p) => ({
+            value: p.product_id,
+            label: p.name || p.product_id,
+            hint: [p.team, p.product_id].filter(Boolean).join(' · '),
+          }))}
+          onChange={(ids) => setForm({ ...form, eligible_product_ids: ids.join(',') })}
         />
-      </p>
-      <p className="field">
-        <label>Campaign id (matchday)</label>
-        <input value={form.campaign_id || ''} onChange={(e) => setForm({ ...form, campaign_id: e.target.value })} />
-      </p>
-      <p className="field">
-        <label>Creator</label>
-        {creators.length ? (
-          <select value={form.creator_id || ''} onChange={(e) => setForm({ ...form, creator_id: e.target.value })}>
-            <option value="">—</option>
-            {creators.map((c) => (
-              <option key={c.creator_id} value={c.creator_id}>
-                {c.creator_name} ({c.creator_id}){c.is_active === false ? ' [inactive]' : ''}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input value={form.creator_id || ''} onChange={(e) => setForm({ ...form, creator_id: e.target.value })} />
-        )}
-      </p>
+      </div>
+      <div className="field">
+        <AdminSearchSelect
+          label="Matchday campaign"
+          value={form.campaign_id || ''}
+          emptyLabel="No campaign"
+          placeholder="Search match or campaign id"
+          options={campaigns
+            .filter((c) => c.campaign_id)
+            .map((c) => ({
+              value: c.campaign_id as string,
+              label: c.match_title || (c.campaign_id as string),
+              hint: [c.home_team, c.away_team, c.campaign_id].filter(Boolean).join(' · '),
+            }))}
+          onChange={(campaign_id) => setForm({ ...form, campaign_id })}
+        />
+      </div>
+      <div className="field">
+        <AdminSearchSelect
+          label="Creator"
+          value={form.creator_id || ''}
+          emptyLabel="No creator"
+          placeholder="Search creator"
+          options={creators.map((c) => ({
+            value: c.creator_id,
+            label: c.creator_name,
+            hint: c.creator_id + (c.is_active === false ? ' · inactive' : ''),
+          }))}
+          onChange={(creator_id) => setForm({ ...form, creator_id })}
+        />
+      </div>
       <p className="field">
         <label>Starts at (IST)</label>
         <input
