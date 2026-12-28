@@ -2,6 +2,7 @@
 
 import { CartDrawer } from '@/components/CartDrawer';
 import { CouponModal } from '@/components/CouponModal';
+import { QuickOrderModal } from '@/components/QuickOrderModal';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
 import { MobileMenu } from '@/components/MobileMenu';
@@ -27,6 +28,7 @@ export function ShopChrome({ children }: { children: ReactNode }) {
       <SizeGuideModal />
       <PlayerVersionModal />
       <CouponModal />
+      <QuickOrderModal />
     </>
   );
 }

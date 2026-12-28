@@ -34,7 +34,7 @@ export function Footer() {
           {collections.length > 0 ? (
             <div className="foot-collections">
               {collections.map((c) => (
-                <Link key={c.slug} href={'/collections/' + c.slug + '/'}>
+                <Link key={c.slug} href={'/collections/?slug=' + encodeURIComponent(c.slug)}>
                   {c.name}
                 </Link>
               ))}
@@ -66,9 +66,6 @@ export function Footer() {
           </a>
         </div>
       </div>
-      <p className="foot-mark" aria-hidden="true">
-        RELICZ<span>99</span>
-      </p>
       <p className="foot-end">© 2026 Relicz99</p>
     </footer>
   );

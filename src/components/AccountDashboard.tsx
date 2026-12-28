@@ -211,11 +211,29 @@ export function AccountDashboard() {
                     </span>
                   ) : null}
                 </div>
-                {o.total_amount != null ? (
+                {o.coupon_code || o.discount_amount || o.total_amount != null ? (
                   <div className="order-foot">
-                    <p className="order-total">
-                      <span>Total</span> <strong>{money(o.total_amount)}</strong>
-                    </p>
+                    {o.coupon_code || (o.discount_amount && o.discount_amount > 0) ? (
+                      <p className="order-coupon">
+                        {o.coupon_code ? (
+                          <>
+                            Coupon <strong>{o.coupon_code}</strong>
+                          </>
+                        ) : (
+                          'Coupon discount'
+                        )}
+                        {o.discount_amount && o.discount_amount > 0 ? (
+                          <>
+                            {o.coupon_code ? ' · ' : ' '}−{money(o.discount_amount)}
+                          </>
+                        ) : null}
+                      </p>
+                    ) : null}
+                    {o.total_amount != null ? (
+                      <p className="order-total">
+                        <span>Total</span> <strong>{money(o.total_amount)}</strong>
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
                 <div className="order-do">
@@ -532,7 +550,59 @@ export function AccountDashboard() {
               </>
             )}
           </p>
-          <ul className="wallet-entries" data-wallet-entries hidden={!walletView.entries?.length} />
+          <ul className="wallet-entries" data-wallet-entries hidden={!walletView.entries?.length}>
+            {(walletView.entries || []).map((e, idx) => {
+              const amount = Number(e.amount_inr) || 0;
+              const minus = amount < 0;
+              const state = e.status || '';
+              const entryType = e.entry_type || '';
+              const kindLabel =
+                {
+                  referral: 'Referral reward',
+                  photo_review: 'Photo review reward',
+                  birthday: 'Birthday reward',
+                  campaign: 'Campaign reward',
+                  redemption: 'Used on an order',
+                  expiry: 'Expired',
+                }[entryType] || '';
+              const stateLabel =
+                { PENDING: 'Pending', ACTIVE: 'Available', REDEEMED: 'Used', EXPIRED: 'Expired', CANCELLED: 'Cancelled' }[
+                  state
+                ] || state;
+              const created = e.created_at ? dayLabel(e.created_at) : '';
+              const meta = [kindLabel, created].filter(Boolean).join(' · ');
+              const expires =
+                e.expires_at && (state === 'ACTIVE' || state === 'PENDING') ? ' · Expires ' + dayLabel(e.expires_at) : '';
+              return (
+                <li
+                  key={idx}
+                  className={'ledger-row' + (state === 'EXPIRED' || state === 'CANCELLED' ? ' is-off' : '')}
+                >
+                  <div className="ledger-what">
+                    <strong>{e.description || kindLabel || 'Store credit'}</strong>
+                    <span className="ledger-meta">
+                      {meta}
+                      {expires}
+                    </span>
+                  </div>
+                  {state ? (
+                    <span
+                      className={
+                        'wallet-state' +
+                        (state === 'ACTIVE' ? ' is-live' : state === 'PENDING' ? ' is-pending' : '')
+                      }
+                    >
+                      {stateLabel}
+                    </span>
+                  ) : null}
+                  <strong className={'ledger-amount' + (minus ? ' is-minus' : '')}>
+                    {minus ? '−' : '+'}
+                    {money(Math.abs(amount))}
+                  </strong>
+                </li>
+              );
+            })}
+          </ul>
         </div>
         <ul className="rewards">
           <li>

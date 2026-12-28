@@ -1,30 +1,38 @@
 import { HomePicks, HomePrices } from '@/components/HomePicks';
+import { HomeCollectionRail } from '@/components/HomeCollectionRail';
 import { OpenSizeGuideButton } from '@/components/OpenSizeGuideButton';
-import { ProductGrid } from '@/components/ProductGrid';
+import { ProductCard } from '@/components/ProductCard';
 import { IconArrow } from '@/components/icons';
 import {
-  loadCatalog,
-  queryCollectionPage,
-  queryNavCategories,
-  safeURL,
-} from '@/lib/exeqra-public';
+  heroLineup,
+  inCategory,
+  inCollection,
+  indiaBackIndex,
+  indiaSectionTitle,
+  pluralJerseys,
+  priceFrom,
+  sportHref,
+  topCategories,
+} from '@/lib/catalog-live';
+import { loadCatalog, queryCollectionPage } from '@/lib/exeqra-public';
 import { storeConfig } from '@/lib/store-config';
-import { money } from '@/lib/format';
+import { initials, money } from '@/lib/format';
+import type { CatalogProduct } from '@/lib/types/product';
 import Link from 'next/link';
 
 export const dynamic = 'force-dynamic';
 
+const LEAD_SIZES = ['(min-width:900px) 46vw, 100vw', '(min-width:900px) 24vw, 50vw'] as const;
+
 export default async function HomePage() {
   let catalog;
-  let collection;
+  let club;
   let away;
-  let categories;
   try {
-    [catalog, collection, away, categories] = await Promise.all([
+    [catalog, club, away] = await Promise.all([
       loadCatalog(),
-      queryCollectionPage('26-27-club-jerseys', { limit: 8 }),
-      queryCollectionPage('away-days', { limit: 8 }),
-      queryNavCategories().then((r) => r.records),
+      queryCollectionPage('26-27-club-jerseys', { limit: 1 }),
+      queryCollectionPage('away-days', { limit: 1 }),
     ]);
   } catch {
     return (
@@ -36,13 +44,14 @@ export default async function HomePage() {
   }
 
   const minPrice = Math.min(...catalog.products.map((p) => p.price || 0).filter(Boolean));
-  const sports = categories
-    .map((r) => r.data)
-    .filter((c) => !c.parent_category_id)
-    .slice(0, 3);
-
-  const india = catalog.products.filter((p) => p.team === 'India').slice(0, 3);
+  const sports = topCategories(catalog.categories);
+  const cricket = catalog.categories.find((c) => c.slug === 'cricket' || /^cricket$/i.test(c.name));
+  const indiaItems = cricket ? inCategory(catalog.products, cricket) : [];
   const teams = [...new Set(catalog.products.filter((p) => p.sport === 'Football').map((p) => p.team))].sort().slice(0, 12);
+  const clubItems = club.notFound ? [] : inCollection(catalog.products, '26-27-club-jerseys');
+  const awayItems = away.notFound ? [] : inCollection(catalog.products, 'away-days');
+  const heroItems = heroLineup(catalog.products);
+  const indiaBack = indiaBackIndex(indiaItems);
 
   return (
     <>
@@ -52,14 +61,28 @@ export default async function HomePage() {
           your game
         </h1>
         <div className="lineup" data-hero aria-label="Featured jerseys">
-          {catalog.products
-            .filter((p) => p.flags.featured)
-            .slice(0, 5)
-            .map((p) => (
-              <Link key={p.id} href={'/jerseys/' + p.slug + '/'} className="hero-card">
-                <img src={p.image} alt="" loading="lazy" className="cut" />
-              </Link>
-            ))}
+          {heroItems.map((p, i) => (
+            <Link key={p.id} href={'/' + p.path} className={'n' + i}>
+              {p.image ? (
+                <img
+                  src={p.image}
+                  sizes={
+                    i === 2
+                      ? '(min-width:900px) 27vw, (min-width:700px) 42vw, 77vw'
+                      : '(min-width:900px) 24vw, (min-width:700px) 37vw, 62vw'
+                  }
+                  alt={p.name + ' jersey'}
+                  {...(i === 2 ? { fetchPriority: 'high' as const } : { decoding: 'async' as const })}
+                  data-initials={initials(p.name)}
+                />
+              ) : (
+                <div className="no-photo">
+                  <span>{initials(p.name)}</span>
+                </div>
+              )}
+              <span>{p.name}</span>
+            </Link>
+          ))}
         </div>
         <div className="hero-row">
           <p>
@@ -80,37 +103,53 @@ export default async function HomePage() {
       <section className="block" id="collections">
         <h2 className="big">Shop by sport</h2>
         <div className="sports" data-sports>
-          {sports.map((s) => {
-            const slug = String(s.category_name || '').toLowerCase().replace(/\s+/g, '-');
-            const href = slug.includes('formula') ? '/formula-1/' : '/' + slug + '/';
-            const count = catalog.products.filter((p) => p.sport === s.category_name).length;
+          {sports.map((c) => {
+            const items = inCategory(catalog.products, c);
+            const img = c.image || items[0]?.image || '';
             return (
-              <Link key={String(s.category_id)} className="sport" href={href}>
+              <Link key={c.id} className={'sport ' + c.slug} id={c.slug} href={sportHref(c.slug)}>
                 <div className="sport-text">
-                  <h3>{String(s.category_name)}</h3>
-                  <p>{count} jerseys</p>
+                  <h3>{c.label || c.name}</h3>
+                  <p>{items.length ? pluralJerseys(items.length) + ', ' + priceFrom(items) : 'Coming soon'}</p>
                 </div>
-                {s.category_image_url ? (
-                  <div className="sport-photo">
-                    <img src={safeURL(s.category_image_url)} alt="" loading="lazy" />
-                  </div>
-                ) : null}
+                <div className="sport-photo">
+                  {img ? (
+                    <img
+                      src={img}
+                      sizes="(min-width:700px) 45vw, 100vw"
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : null}
+                </div>
+                <IconArrow />
               </Link>
             );
           })}
         </div>
       </section>
 
-      {!collection.notFound ? (
-        <section className="block season" id="collection">
+      {clubItems.length ? (
+        <section className="block season" id="collection" data-home-collection="26-27-club-jerseys">
           <div className="head">
-            <h2 className="big">{String(collection.collection?.collection_name || 'Collection')}</h2>
-            <Link className="more" href={'/collections/' + collection.collection?.slug + '/'}>
-              See all
+            <h2 className="big" data-collection-heading>
+              {String(club.collection?.collection_name || 'Collection')}
+            </h2>
+            <Link
+              className="more"
+              data-collection-more
+              href={'/collections/?slug=' + encodeURIComponent('26-27-club-jerseys')}
+            >
+              See all {clubItems.length}
               <IconArrow />
             </Link>
           </div>
-          <ProductGrid products={collection.products} className="grid lead" />
+          <div className="grid lead" data-collection-grid>
+            {clubItems.map((p, i) => (
+              <ProductCard key={p.id} product={p} photoSizes={LEAD_SIZES[i ? 1 : 0]} />
+            ))}
+          </div>
         </section>
       ) : null}
 
@@ -122,7 +161,18 @@ export default async function HomePage() {
           <span>Built different.</span>
         </h2>
         <Link className="built-photo" href="/jerseys/chelsea-away-26-27/">
-          <img src="/assets/products/chelsea-away-26-27-studio-800.webp" alt="Chelsea Away 26/27 jersey" loading="lazy" className="cut" />
+          <img
+            src="/assets/products/chelsea-away-26-27-studio-800.webp"
+            srcSet="/assets/products/chelsea-away-26-27-studio-400.webp 400w, /assets/products/chelsea-away-26-27-studio-600.webp 600w, /assets/products/chelsea-away-26-27-studio-800.webp 800w, /assets/products/chelsea-away-26-27-studio-1060.webp 1060w"
+            sizes="(min-width:900px) 42vw, 100vw"
+            width={1060}
+            height={1325}
+            alt="Chelsea Away 26/27 jersey"
+            loading="lazy"
+            decoding="async"
+            className="cut"
+            data-initials="CA"
+          />
         </Link>
         <div className="built-text">
           <p>Relicz99 specialises in Player Version jerseys. They generally have a slimmer, athletic cut than Fan Versions, with lightweight construction and match-inspired details.</p>
@@ -137,17 +187,22 @@ export default async function HomePage() {
         <CompareBlock />
       </section>
 
-      <section className="india" aria-labelledby="india-title">
-        <PreviewIndia products={india} />
-      </section>
-
-      {!away.notFound ? (
-        <section className="away">
-          <PreviewAway collection={away} />
+      {indiaItems.length ? (
+        <section className="india" data-india aria-labelledby="india-title">
+          <PreviewIndia items={indiaItems} backIndex={indiaBack} />
         </section>
       ) : null}
 
-      <section className="teams" id="teams">
+      {awayItems.length ? (
+        <HomeCollectionRail
+          title={String(away.collection?.collection_name || 'Away days')}
+          slug="away-days"
+          products={awayItems}
+          titleId="away-title"
+        />
+      ) : null}
+
+      <section className="teams" id="teams" aria-labelledby="teams-title">
         <div className="teams-list">
           <h2 id="teams-title">Find your team</h2>
           <ul data-teams>
@@ -260,49 +315,47 @@ function VersusColumns() {
   );
 }
 
-function PreviewIndia({ products }: { products: Awaited<ReturnType<typeof loadCatalog>>['products'] }) {
+function PreviewIndia({ items, backIndex }: { items: CatalogProduct[]; backIndex: number }) {
   return (
     <>
       <div className="india-text">
         <h2 className="big" id="india-title">
-          One India, every format
+          {indiaSectionTitle(items.length)}
         </h2>
-        <ul>
-          {products.map((p) => (
+        <ul data-india-list>
+          {items.map((p) => (
             <li key={p.id}>
-              <Link href={'/jerseys/' + p.slug + '/'}>{p.name}</Link>
+              <Link href={'/' + p.path}>
+                <span>{p.kit || p.name}</span>
+                <span>{money(p.price)}</span>
+                <IconArrow />
+              </Link>
             </li>
           ))}
         </ul>
       </div>
-      <div className="india-photos">
-        {products.map((p) => (
-          <img key={p.id} src={p.image} alt="" loading="lazy" className="cut" />
-        ))}
-      </div>
-    </>
-  );
-}
-
-function PreviewAway({
-  collection,
-}: {
-  collection: Awaited<ReturnType<typeof queryCollectionPage>>;
-}) {
-  return (
-    <>
-      <div className="away-text">
-        <h2 className="big">{String(collection.collection?.collection_name || 'Away days')}</h2>
-        <Link className="more" href={'/collections/' + collection.collection?.slug + '/'}>
-          See all
-          <IconArrow />
-        </Link>
-      </div>
-      <div className="rail strip">
-        {collection.products.map((p) => (
-          <Link key={p.id} href={'/jerseys/' + p.slug + '/'} className="card rail-card">
-            <img src={p.image} alt="" loading="lazy" />
-            <span>{p.name}</span>
+      <div className="india-photos" data-india-photos>
+        {items.map((p, i) => (
+          <Link
+            key={p.id}
+            href={'/' + p.path}
+            className={i === backIndex && items.length > 1 ? 'back' : 'front'}
+            tabIndex={-1}
+          >
+            {p.image ? (
+              <img
+                src={p.image}
+                sizes="(min-width:900px) 32vw, 60vw"
+                alt={p.name + ' jersey'}
+                loading="lazy"
+                decoding="async"
+                data-initials={initials(p.name)}
+              />
+            ) : (
+              <div className="no-photo" role="img" aria-label={p.name + ', photo coming soon'}>
+                <span>{initials(p.name)}</span>
+              </div>
+            )}
           </Link>
         ))}
       </div>
@@ -326,6 +379,7 @@ function HowBlock() {
             loading="lazy"
             decoding="async"
             className="cut"
+            data-initials="CA"
           />
         </div>
         <div className="slip-text">
@@ -375,7 +429,9 @@ function HowText() {
         </li>
         <li>
           <h3>Talk to the store</h3>
-          <p>We reply on {storeConfig.whatsappDisplay} to confirm availability and the details of your order.</p>
+          <p>
+            We reply on {storeConfig.whatsappDisplay} to confirm availability and the details of your order.
+          </p>
         </li>
       </ol>
       <p className="how-price">

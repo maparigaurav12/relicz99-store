@@ -14,6 +14,9 @@ export type DealLines = {
 export const waLink = (number: string, text?: string) =>
   'https://wa.me/' + number + (text ? '?text=' + encodeURIComponent(text) : '');
 
+export const questionMessage = (p: Pick<CatalogProduct, 'name' | 'url'>) =>
+  'Hi! I have a question about this jersey:\n\nProduct: ' + p.name + '\nProduct Link: ' + p.url;
+
 const dealLines = (deal?: DealLines | null) =>
   deal
     ? [

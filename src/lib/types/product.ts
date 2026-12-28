@@ -45,6 +45,8 @@ export type LiveProduct = {
   sizePrices?: Record<string, number>;
   stockStatus?: ProductStockStatus;
   live?: boolean;
+  awaitingLive?: boolean;
+  priceUnavailable?: boolean;
 };
 
 /** Full catalogue jersey shape from `catalogProduct`. */

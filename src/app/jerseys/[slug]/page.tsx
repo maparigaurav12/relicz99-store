@@ -1,7 +1,8 @@
 import { ProductDetailClient } from '@/app/jerseys/[slug]/ProductDetailClient';
+import { ProductGallery } from '@/components/ProductGallery';
 import { JsonLd } from '@/components/JsonLd';
 import { ProductBackLink } from '@/components/ProductBackLink';
-import { ProductGrid } from '@/components/ProductGrid';
+import { ProductGrid, RECENT_PHOTO_SIZES } from '@/components/ProductGrid';
 import { ProductRecentlyViewed } from '@/components/ProductRecentlyViewed';
 import { ProductReviewsSection } from '@/components/ProductReviewsSection';
 import { catalogProduct, queryProductDetail, queryListing, toMedia, toReviews } from '@/lib/exeqra-public';
@@ -129,19 +130,7 @@ export default async function JerseyProductPage({ params }: Props) {
               </ol>
             </nav>
           </div>
-          <div className="gallery">
-            {(media.length ? media : [{ src: product.image, alt: product.name }]).map((m, i) => (
-              <div key={i} className="shot">
-                <img
-                  src={m.src}
-                  alt={m.alt || product.name}
-                  fetchPriority={i === 0 ? 'high' : undefined}
-                  loading={i === 0 ? 'eager' : 'lazy'}
-                  className="cut"
-                />
-              </div>
-            ))}
-          </div>
+          <ProductGallery media={media} productName={product.name} fallbackImage={product.image} />
         </div>
         <ProductDetailClient product={product} siblings={siblings} />
       </div>
@@ -201,7 +190,7 @@ export default async function JerseyProductPage({ params }: Props) {
       {relatedOthers.length ? (
         <section className="block related" data-related>
           <h2 className="big">You might also like</h2>
-          <ProductGrid products={relatedOthers} className="grid four" />
+          <ProductGrid products={relatedOthers} className="grid four" photoSizes={RECENT_PHOTO_SIZES} />
         </section>
       ) : null}
       <ProductRecentlyViewed product={product} />

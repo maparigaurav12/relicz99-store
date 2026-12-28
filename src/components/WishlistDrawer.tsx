@@ -3,6 +3,7 @@
 import { ProductPhoto } from '@/components/ProductPhoto';
 import { IconClose } from '@/components/icons';
 import { useCatalog } from '@/components/providers/CatalogProvider';
+import { useQuickOrder } from '@/components/providers/QuickOrderProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
 import { money } from '@/lib/format';
@@ -12,6 +13,7 @@ import { useEffect, useRef } from 'react';
 export function WishlistDrawer() {
   const ui = useUI();
   const wishlist = useWishlist();
+  const quick = useQuickOrder();
   const { catalog } = useCatalog();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -26,6 +28,7 @@ export function WishlistDrawer() {
   const products = wishlist.ids
     .map((id) => catalog?.products.find((p) => p.id === id))
     .filter(Boolean);
+  const hasItems = products.length > 0;
 
   return (
     <dialog id="wishlist" className="sheet drawer" aria-labelledby="wishlist-title" ref={dialogRef} onClose={() => ui.closeModal()}>
@@ -36,67 +39,55 @@ export function WishlistDrawer() {
         </button>
       </div>
       <div className="drawer-body">
-        <ul className="lines">
+        <p className="drawer-error" role="status" data-saved-status />
+        <ul className="lines" data-saved-lines>
           {products.map((p) =>
             p ? (
               <li key={p.id} className="line">
-                <Link className="line-photo" href={'/jerseys/' + p.slug + '/'} tabIndex={-1} aria-hidden="true">
-                  <ProductPhoto product={p} size="96px" />
+                <Link className="line-photo" href={'/' + p.path} tabIndex={-1} aria-hidden="true">
+                  <ProductPhoto product={p} sizes="96px" />
                 </Link>
                 <div className="line-text">
                   <h3>
-                    <Link href={'/jerseys/' + p.slug + '/'}>{p.name}</Link>
+                    <Link href={'/' + p.path}>{p.name}</Link>
                   </h3>
                   {p.version ? <p className="card-version">{p.version}</p> : null}
                   <p className="line-price">{money(p.price)}</p>
-                  <WishlistRow productId={p.id} slug={p.slug} soldOut={p.soldOut} name={p.name} />
+                  <div className="line-row">
+                    {p.soldOut ? (
+                      <Link className="link" href={'/' + p.path}>
+                        Sold out. Get notified
+                      </Link>
+                    ) : (
+                      <button
+                        type="button"
+                        className="link"
+                        data-quick={p.id}
+                        data-href={'/' + p.path}
+                        onClick={() => quick.openQuick(p.id, '/' + p.path)}
+                      >
+                        Choose a size<span className="sr"> for {p.name}</span>
+                      </button>
+                    )}
+                    <button type="button" className="link quiet" data-unsave={p.id} onClick={() => wishlist.toggle(p.id)}>
+                      Remove<span className="sr"> {p.name}</span>
+                    </button>
+                  </div>
                 </div>
               </li>
             ) : null,
           )}
         </ul>
-        {!products.length ? (
-          <div className="drawer-empty">
-            <p className="drawer-title">Nothing saved yet</p>
-            <p>Press the heart on a jersey to keep it here. It stays in this browser.</p>
-            <div className="ctas">
-              <Link className="btn" href="/jerseys/">
-                Shop jerseys
-              </Link>
-            </div>
+        <div className="drawer-empty" data-saved-empty hidden={hasItems}>
+          <p className="drawer-title">Nothing saved yet</p>
+          <p>Press the heart on a jersey to keep it here. It stays in this browser.</p>
+          <div className="ctas">
+            <Link className="btn" href="/jerseys/">
+              Shop jerseys
+            </Link>
           </div>
-        ) : null}
+        </div>
       </div>
     </dialog>
-  );
-}
-
-function WishlistRow({
-  productId,
-  slug,
-  soldOut,
-  name,
-}: {
-  productId: number;
-  slug: string;
-  soldOut?: boolean;
-  name: string;
-}) {
-  const wishlist = useWishlist();
-  return (
-    <div className="line-row">
-      {soldOut ? (
-        <Link className="link" href={'/jerseys/' + slug + '/'}>
-          Sold out. Get notified
-        </Link>
-      ) : (
-        <Link className="link" href={'/jerseys/' + slug + '/'}>
-          Choose a size
-        </Link>
-      )}
-      <button type="button" className="link quiet" onClick={() => wishlist.toggle(productId)}>
-        Remove<span className="sr"> {name}</span>
-      </button>
-    </div>
   );
 }

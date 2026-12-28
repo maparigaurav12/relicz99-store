@@ -1,6 +1,6 @@
 'use client';
 
-import { ProductGrid } from '@/components/ProductGrid';
+import { ProductGrid, RECENT_PHOTO_SIZES } from '@/components/ProductGrid';
 import { useCatalog } from '@/components/providers/CatalogProvider';
 import { noteViewed, viewedIds } from '@/lib/viewed';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -28,7 +28,7 @@ export function ProductRecentlyViewed({ product }: { product: CatalogProduct }) 
       <h2 className="big" id="recent-title">
         Recently viewed
       </h2>
-      <ProductGrid products={items} className="grid four" />
+      <ProductGrid products={items} className="grid four" photoSizes={RECENT_PHOTO_SIZES} />
     </section>
   );
 }
