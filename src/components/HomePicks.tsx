@@ -54,12 +54,12 @@ export function HomePicks() {
           ))}
         </div>
         <div className="rail-nav">
-          <button type="button" className="icon" aria-label="Previous jerseys" onClick={() => scrollRail(-1)}>
+          <button type="button" className="icon" data-rail="-1" aria-label="Previous jerseys" onClick={() => scrollRail(-1)}>
             <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 12h15M13 6l6 6-6 6" />
             </svg>
           </button>
-          <button type="button" className="icon" aria-label="Next jerseys" onClick={() => scrollRail(1)}>
+          <button type="button" className="icon" data-rail="1" aria-label="Next jerseys" onClick={() => scrollRail(1)}>
             <svg className="arrow" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 12h15M13 6l6 6-6 6" />
             </svg>
