@@ -257,6 +257,28 @@ export function dealFor(coupons: ShopCoupon[], savedCodes: string[], items: Coup
   return applyCoupons(coupons, savedCodes, items, Date.now(), who);
 }
 
+export function couponCanApply(
+  coupon: ShopCoupon,
+  items: CouponItem[],
+  who: CouponWho,
+  applied: string[] = [],
+  now = Date.now(),
+) {
+  return applied.includes(coupon.code) || evaluateCoupon(coupon, items, now, who).ok;
+}
+
+export function sortCouponsForBag(
+  coupons: ShopCoupon[],
+  items: CouponItem[],
+  who: CouponWho,
+  applied: string[] = [],
+  now = Date.now(),
+) {
+  return [...coupons].sort(
+    (a, b) => Number(couponCanApply(b, items, who, applied, now)) - Number(couponCanApply(a, items, who, applied, now)),
+  );
+}
+
 export async function fetchPublicCoupons(): Promise<ShopCoupon[]> {
   const base = storeConfig.exeqra?.baseUrl?.replace(/\/+$/, '');
   const view = storeConfig.exeqra?.views?.coupons;

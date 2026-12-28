@@ -259,6 +259,7 @@ export function CartDrawer() {
                   deal: { ...deal, subtotal: deal.subtotal, total: deal.total },
                 }),
                 couponCodes: deal.codes,
+                notes: deal.referral ? 'Referral Code: ' + deal.referral : '',
               });
               setSent(true);
             }}

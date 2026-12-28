@@ -1,5 +1,6 @@
 'use client';
 
+import { captureReferral, referralSyncBody, rememberOwnReferral } from '@/lib/attribution';
 import { authApi, fetchAuthConfig, subscribeAuth, type AuthConfig } from '@/lib/auth-client';
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { User } from 'firebase/auth';
@@ -22,6 +23,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    captureReferral();
     fetchAuthConfig().then((c) => {
       if (active) setConfig(c);
     });
@@ -30,7 +32,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(u);
       setLoading(false);
       if (u) {
-        authApi('/api/me/sync', { method: 'POST', body: {} }).catch(() => {});
+        authApi('/api/me/sync', { method: 'POST', body: referralSyncBody() })
+          .then((data) => {
+            const code = (data.profile || data)?.referral_code;
+            if (typeof code === 'string') rememberOwnReferral(code);
+          })
+          .catch(() => {});
       }
     });
     return () => {
@@ -47,7 +54,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       config,
       loading,
       syncProfile: async () => {
-        if (user) await authApi('/api/me/sync', { method: 'POST', body: {} });
+        if (user) {
+          const data = await authApi('/api/me/sync', { method: 'POST', body: referralSyncBody() });
+          const code = (data.profile || data)?.referral_code;
+          if (typeof code === 'string') rememberOwnReferral(code);
+        }
       },
     }),
     [user, config, loading],

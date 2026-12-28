@@ -6,6 +6,7 @@ import { useCart } from '@/components/providers/CartProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
 import * as analytics from '@/lib/analytics';
+import { useReferralCode } from '@/hooks/useReferralCode';
 import { dealFor } from '@/lib/coupons-client';
 import { money, priceOf } from '@/lib/format';
 import { addedToBagMessage, readOrderFields } from '@/lib/order-form-state';
@@ -32,6 +33,7 @@ export function ProductOrderForm({
   const wishlist = useWishlist();
   const ui = useUI();
   const { signedIn, uid } = useAuth();
+  const referral = useReferralCode();
   const uidField = idPrefix + '-qty';
   const sizes = product.sizes || storeConfig.sizes;
   const openSizes = sizes.filter((s) => !(product.soldOutSizes || []).includes(s));
@@ -61,14 +63,16 @@ export function ProductOrderForm({
 
   const deal = useMemo(() => {
     const { errors, quantity } = readOrderFields(size, quantityRaw, pin);
-    if (errors.quantity) return dealFor(cart.coupons, cart.codes, [], who);
-    return dealFor(
-      cart.coupons,
-      cart.codes,
-      [{ id: product.id, category: product.category, price: priceOf(product, size), quantity }],
-      who,
-    );
-  }, [cart.coupons, cart.codes, product, size, quantityRaw, pin, who]);
+    const next = errors.quantity
+      ? dealFor(cart.coupons, cart.codes, [], who)
+      : dealFor(
+          cart.coupons,
+          cart.codes,
+          [{ id: product.id, category: product.category, price: priceOf(product, size), quantity }],
+          who,
+        );
+    return referral ? { ...next, referral } : next;
+  }, [cart.coupons, cart.codes, product, size, quantityRaw, pin, who, referral]);
 
   const waOrder = useMemo(() => {
     const { errors } = readOrderFields(size, quantityRaw, pin);
@@ -239,6 +243,7 @@ export function ProductOrderForm({
                 customerName: name,
                 pincode: pin,
                 couponCodes: deal.codes,
+                notes: deal.referral ? 'Referral Code: ' + deal.referral : '',
                 sourceUrl: product.url,
               });
             }

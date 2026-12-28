@@ -4,7 +4,7 @@ import { IconClose } from '@/components/icons';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
 import { useUI } from '@/components/providers/UIProvider';
-import { evaluateCoupon, listableCoupon, moment } from '@/lib/coupons-client';
+import { evaluateCoupon, listableCoupon, moment, sortCouponsForBag } from '@/lib/coupons-client';
 import { money } from '@/lib/format';
 import { useEffect, useRef, useState } from 'react';
 
@@ -36,8 +36,14 @@ export function CouponModal() {
   const now = Date.now();
   const items = cart.dealItems();
   const who = { signedIn, userId: uid };
-  const live = cart.coupons.filter(
-    (c) => listableCoupon(c) && !(c.startsAt && now < moment(c.startsAt)) && !(c.expiresAt && now > moment(c.expiresAt, true)),
+  const live = sortCouponsForBag(
+    cart.coupons.filter(
+      (c) => listableCoupon(c) && !(c.startsAt && now < moment(c.startsAt)) && !(c.expiresAt && now > moment(c.expiresAt, true)),
+    ),
+    items,
+    who,
+    cart.codes,
+    now,
   );
 
   return (

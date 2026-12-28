@@ -13,6 +13,7 @@ import {
   type CouponItem,
   type ShopCoupon,
 } from '@/lib/coupons-client';
+import { useReferralCode } from '@/hooks/useReferralCode';
 import { priceOf } from '@/lib/format';
 import { loadList, save } from '@/lib/storage';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -58,6 +59,7 @@ function readCodes() {
 export function CartProvider({ children }: { children: ReactNode }) {
   const { catalog } = useCatalog();
   const { signedIn, uid } = useAuth();
+  const referral = useReferralCode();
   const [lines, setLines] = useState<BagLine[]>([]);
   const [codes, setCodes] = useState<string[]>([]);
   const [coupons, setCoupons] = useState<ShopCoupon[]>([]);
@@ -109,7 +111,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }, [dealItems, productById]);
 
-  const deal = useMemo(() => dealFor(coupons, codes, liveDealItems(), who), [coupons, codes, liveDealItems, who]);
+  const deal = useMemo(() => {
+    const next = dealFor(coupons, codes, liveDealItems(), who);
+    return referral ? { ...next, referral } : next;
+  }, [coupons, codes, liveDealItems, who, referral]);
 
   const add = useCallback(
     (id: number, size: string, quantity = 1) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { AttributionCapture } from '@/components/AttributionCapture';
 import { CartDrawer } from '@/components/CartDrawer';
 import { CouponModal } from '@/components/CouponModal';
 import { QuickOrderModal } from '@/components/QuickOrderModal';
@@ -15,6 +16,7 @@ import type { ReactNode } from 'react';
 export function ShopChrome({ children }: { children: ReactNode }) {
   return (
     <>
+      <AttributionCapture />
       <a className="skip" href="#main">
         Skip to content
       </a>

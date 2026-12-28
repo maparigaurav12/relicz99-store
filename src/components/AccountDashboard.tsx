@@ -14,6 +14,8 @@ import {
   showPhone,
   signOutUser,
 } from '@/lib/auth-client';
+import { useReferralCode } from '@/hooks/useReferralCode';
+import { attribution, referralSyncBody, rememberOwnReferral } from '@/lib/attribution';
 import { initials, money, priceOf } from '@/lib/format';
 import { loadList, save } from '@/lib/storage';
 import { storeConfig } from '@/lib/store-config';
@@ -36,6 +38,8 @@ type ProfileData = {
   default_pincode?: string;
   birthday?: string;
   referral_code?: string;
+  referred_by_uid?: string;
+  has_referrer?: boolean;
   wallet?: WalletData;
 };
 
@@ -69,6 +73,7 @@ export function AccountDashboard() {
   const [localError, setLocalError] = useState('');
   const [referralLink, setReferralLink] = useState('');
   const [referStatus, setReferStatus] = useState('');
+  const [cameFrom, setCameFrom] = useState('');
 
   const authOn = Boolean(config?.enabled);
 
@@ -92,6 +97,10 @@ export function AccountDashboard() {
     }
     setMemberHidden(false);
   }, [authLoading, authOn]);
+
+  useEffect(() => {
+    setCameFrom(attribution().referral);
+  }, [memberState]);
 
   const applyWallet = useCallback((wallet?: WalletData) => {
     if (!wallet || typeof wallet !== 'object') {
@@ -132,12 +141,14 @@ export function AccountDashboard() {
     setLoadError('');
     setShowLoadAgain(false);
     try {
-      const data = await authApi('/api/me/sync', { method: 'POST', body: {} });
+      const data = await authApi('/api/me/sync', { method: 'POST', body: referralSyncBody() });
       const p = (data.profile || data) as ProfileData;
       setProfile({ ...p, wallet: data.wallet ?? p.wallet });
       if (p.referral_code) {
+        rememberOwnReferral(p.referral_code);
         setReferralLink('https://relicz99.com/?ref=' + encodeURIComponent(p.referral_code));
       }
+      setCameFrom(attribution().referral);
       setMemberState('in');
       setAccountDataset('in');
     } catch (e) {
@@ -742,8 +753,8 @@ export function AccountDashboard() {
             </li>
           </ol>
           <p>For new customers’ first orders only. Your own code won’t work on your own order.</p>
-          <p className="came-from" data-came-from hidden>
-            You came here with referral code <strong />
+          <p className="came-from" data-came-from hidden={!cameFrom}>
+            You came here with referral code <strong>{cameFrom}</strong>
             . We’ll include it in your WhatsApp order.
           </p>
         </div>
