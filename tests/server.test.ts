@@ -62,6 +62,10 @@ const USERS_COLLECTION = 'cmy4rvhm500bgqp07qku6jauo';
 const COUPONS_COLLECTION = 'cmy4h35jz003fqp073oemhzis';
 const CAMPAIGNS_COLLECTION = 'cmy5mok1q00hoqp07rxv57pp0';
 const MATCHDAY_PRODUCTS_COLLECTION = 'cmy6785kr00l2qp07kh27x3tk';
+const ORDERS_COLLECTION = 'cmy4e8iy200b7on07yx9ux0ni';
+const ORDER_ITEMS_COLLECTION = 'cmy4eayoq00cdon07vqd9gg8g';
+const CREATORS_COLLECTION = 'cmy4h0vk4002jqp07flvtpdex';
+const VARIANTS_COLLECTION = 'cmy4db3660087on07hku1iv39';
 
 let mock: ReturnType<typeof createMockExeqra>;
 let tokens: ReturnType<typeof createTokens>;
@@ -1277,5 +1281,235 @@ describe('Admin role and /api/admin/matchday', () => {
       assert.equal(g.body.write_configured, false);
       assert.deepEqual(g.body.missing_write_env, ['EXEQRA_INGEST_TOKEN']);
     } finally { restore(); }
+  });
+});
+
+describe('Admin order pricing', () => {
+  test('variant price, coupons, shipping override, and totals', async () => {
+    const { variantUnitPrice, priceOrderLines, orderTotals, defaultShippingAmount } = await import('@/lib/admin-order-pricing');
+    const products = [{ product_id: 'R99-P001', product_name: 'United', selling_price: 1299 }];
+    const variants = [{ product_id: 'R99-P001', variant_id: 'R99-P001-M', size: 'M', selling_price: 1199 }];
+    assert.equal(variantUnitPrice(products[0], variants[0]), 1199);
+    assert.equal(variantUnitPrice(products[0], null), 1299);
+    const { items } = priceOrderLines([{ product_id: 'R99-P001', size: 'M', quantity: 2 }], products, variants);
+    assert.equal(items[0].line_total, 2398);
+    const coupon = { code: 'SAVE10', discount_type: 'PERCENTAGE', discount_value: 10, is_active: true };
+    const t1 = orderTotals(items, coupon, Date.now(), 0);
+    assert.equal(t1.discount_amount, 240);
+    assert.equal(t1.total_amount, 2158);
+    assert.equal(defaultShippingAmount(99), 99);
+    assert.equal(defaultShippingAmount(undefined), 0);
+    const fixed = orderTotals(items, { ...coupon, discount_type: 'FIXED', discount_value: 100 }, Date.now());
+    assert.equal(fixed.discount_amount, 100);
+    const restricted = orderTotals(
+      items,
+      { ...coupon, eligible_product_ids: 'R99-P099' },
+      Date.now(),
+    );
+    assert.equal(restricted.discount_amount, 0);
+    const capped = orderTotals(
+      items,
+      { ...coupon, max_discount_amount: 50 },
+      Date.now(),
+    );
+    assert.equal(capped.discount_amount, 50);
+    const inactive = orderTotals(items, { ...coupon, is_active: false }, Date.now());
+    assert.equal(inactive.discount_amount, 0);
+  });
+});
+
+describe('Admin orders, users, creators, coupons API', () => {
+  const admin = () => tokens.mint({ sub: 'uid-admin', email: 'admin@example.com', email_verified: true });
+  const shopper = () => tokens.mint({ sub: 'uid-shopper', email: 'shopper@example.com', email_verified: true });
+
+  const mgmtSeed = () => ({
+    ...seed(),
+    users: [
+      { firebase_uid: 'uid-admin', email: 'admin@example.com', role: 'admin' },
+      { firebase_uid: 'uid-shopper', email: 'shopper@example.com', role: 'user', full_name: 'Shopper' },
+    ],
+    products: [{ product_id: 'p-liv', product_name: 'Liverpool 26/27', selling_price: 1299, is_active: true }],
+    product_variants: [{ product_id: 'p-liv', variant_id: 'v-liv-m', size: 'M', selling_price: 1199, is_active: true }],
+    coupons: [
+      { coupon_id: 'cpn_test10', code: 'TEST10', coupon_type: 'GENERAL', discount_type: 'PERCENTAGE', discount_value: 10, is_active: true },
+    ],
+    creators: [],
+    orders: [],
+    order_items: [],
+  });
+
+  const mgmtWrites = () =>
+    mock.calls.filter(
+      (c) =>
+        ['POST', 'PATCH'].includes(c.method) &&
+        !c.path.endsWith('/query') &&
+        [ORDERS_COLLECTION, ORDER_ITEMS_COLLECTION, CREATORS_COLLECTION, COUPONS_COLLECTION, USERS_COLLECTION].some((id) =>
+          c.path.includes(id),
+        ),
+    );
+
+  beforeEach(() => {
+    process.env.EXEQRA_INGEST_TOKEN = INGEST_TOKEN;
+    start(mgmtSeed());
+  });
+
+  const routes = [
+    ['GET', '/api/admin/orders'],
+    ['POST', '/api/admin/orders'],
+    ['POST', '/api/admin/orders/quote'],
+    ['PATCH', '/api/admin/orders/ORD-PLACEHOLDER'],
+    ['GET', '/api/admin/users'],
+    ['PATCH', '/api/admin/users/uid-shopper'],
+    ['GET', '/api/admin/creators'],
+    ['POST', '/api/admin/creators'],
+    ['PATCH', '/api/admin/creators/cr_test'],
+    ['GET', '/api/admin/coupons'],
+    ['POST', '/api/admin/coupons'],
+    ['PATCH', '/api/admin/coupons/cpn_test10'],
+    ['PUT', '/api/admin/coupons/cpn_test10'],
+    ['PUT', '/api/admin/creators/cr_test'],
+  ];
+
+  test('401/403 on all new admin routes; non-admins do not write', async () => {
+    for (const [method, path] of routes) {
+      assert.equal((await call(method, path, { token: null, body: method === 'GET' ? undefined : {} })).status, 401, method + ' ' + path);
+      assert.equal((await call(method, path, { token: shopper(), body: method === 'GET' ? undefined : {} })).status, 403, method + ' ' + path);
+    }
+    assert.equal(mgmtWrites().length, 0);
+    assert.equal((await call('GET', '/api/admin/orders', { token: admin() })).status, 200);
+  });
+
+  test('POST order uses variant price and coupon; creates order + items', async () => {
+    const before = mgmtWrites().length;
+    const r = await call('POST', '/api/admin/orders', {
+      token: admin(),
+      body: {
+        customer_name: 'Test Buyer',
+        items: [{ product_id: 'p-liv', size: 'M', quantity: 1 }],
+        coupon_code: 'TEST10',
+        order_status: 'CONFIRMED',
+      },
+    });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.ok(mgmtWrites().length > before);
+    assert.ok(r.body.order.order_id.startsWith('ORD-'));
+    assert.equal(r.body.order.channel, 'MANUAL');
+    assert.equal(r.body.order.subtotal, 1199);
+    assert.equal(r.body.order.discount_amount, 120);
+    assert.equal(r.body.order.total_amount, 1079);
+    assert.ok(mock.calls.some((c) => c.path.includes(ORDER_ITEMS_COLLECTION) && c.method === 'POST'));
+  });
+
+  test('creators and coupons CRUD on mock EXEQRA', async () => {
+    const cr = await call('POST', '/api/admin/creators', {
+      token: admin(),
+      body: {
+        creator_name: 'Creator One',
+        creator_type: 'INFLUENCER',
+        commission_type: 'PERCENTAGE',
+        commission_value: 15,
+        is_active: true,
+      },
+    });
+    assert.equal(cr.status, 200, JSON.stringify(cr.body));
+    const cid = cr.body.creator.creator_id;
+    const cp = await call('POST', '/api/admin/coupons', {
+      token: admin(),
+      body: {
+        code: 'CREATOR5',
+        coupon_type: 'CREATOR',
+        creator_id: cid,
+        discount_type: 'PERCENTAGE',
+        discount_value: 5,
+        is_active: true,
+      },
+    });
+    assert.equal(cp.status, 200, JSON.stringify(cp.body));
+    const patch = await call('PATCH', '/api/admin/users/uid-shopper', {
+      token: admin(),
+      body: { full_name: 'Shopper Updated', role: 'user' },
+    });
+    assert.equal(patch.status, 200);
+    assert.equal(patch.body.profile.full_name, 'Shopper Updated');
+    const self = await call('PATCH', '/api/admin/users/uid-admin', { token: admin(), body: { role: 'user' } });
+    assert.equal(self.status, 400);
+
+    const renameOnly = await call('PATCH', '/api/admin/creators/' + encodeURIComponent(cid), {
+      token: admin(),
+      body: { creator_name: 'Creator Renamed' },
+    });
+    assert.equal(renameOnly.status, 200);
+    assert.equal(renameOnly.body.creator.commission_value, 15);
+
+    assert.equal(
+      (await call('PATCH', '/api/admin/creators/' + encodeURIComponent(cid), {
+        token: shopper(),
+        body: { creator_name: 'Hijack' },
+      })).status,
+      403,
+    );
+    assert.equal(
+      (await call('PATCH', '/api/admin/coupons/' + encodeURIComponent(cp.body.coupon.coupon_id), {
+        token: shopper(),
+        body: { description: 'nope' },
+      })).status,
+      403,
+    );
+  });
+
+  test('PATCH order keeps line prices and notes; quote shows min-order and shipping', async () => {
+    const created = await call('POST', '/api/admin/orders', {
+      token: admin(),
+      body: {
+        customer_name: 'Patch Test',
+        notes: 'Keep this note',
+        shipping_address: '12 Main St',
+        items: [{ product_id: 'p-liv', size: 'M', quantity: 1 }],
+        order_status: 'CONFIRMED',
+      },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    const oid = created.body.order.order_id;
+    assert.equal(created.body.items[0].unit_price, 1199);
+
+    const bigMin = await call('POST', '/api/admin/coupons', {
+      token: admin(),
+      body: {
+        code: 'BIGMIN',
+        coupon_type: 'GENERAL',
+        discount_type: 'PERCENTAGE',
+        discount_value: 10,
+        min_order_amount: 5000,
+        is_active: true,
+      },
+    });
+    assert.equal(bigMin.status, 200);
+    const quote = await call('POST', '/api/admin/orders/quote', {
+      token: admin(),
+      body: {
+        items: [{ product_id: 'p-liv', size: 'M', quantity: 1 }],
+        coupon_code: 'BIGMIN',
+        shipping_amount: 99,
+      },
+    });
+    assert.equal(quote.status, 200);
+    assert.match(String(quote.body.coupon_reject_reason || ''), /minimum/i);
+    assert.equal(quote.body.shipping_amount, 99);
+    assert.equal(quote.body.total_amount, quote.body.subtotal + 99);
+
+    const variants = mock.rows('product_variants');
+    if (variants?.[0]) variants[0].selling_price = 500;
+
+    const patched = await call('PATCH', '/api/admin/orders/' + encodeURIComponent(oid), {
+      token: admin(),
+      body: { order_status: 'PAID' },
+    });
+    assert.equal(patched.status, 200, JSON.stringify(patched.body));
+    assert.equal(patched.body.order.order_status, 'PAID');
+    assert.equal(patched.body.order.notes, 'Keep this note');
+    assert.equal(patched.body.order.shipping_address, '12 Main St');
+    assert.equal(patched.body.items[0].unit_price, 1199);
+    assert.equal(patched.body.order.subtotal, 1199);
+    assert.ok(mock.calls.some((c) => c.path.includes(ORDER_ITEMS_COLLECTION) && c.method === 'PATCH'));
   });
 });
