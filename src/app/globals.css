@@ -375,6 +375,8 @@ dialog[open]::backdrop{opacity:1}
 .from{display:inline-flex;align-items:center;gap:6px;min-height:var(--tap);padding:0 var(--s3);background:var(--stone);font-size:var(--t-s);overflow-wrap:anywhere;text-align:left}
 .from::after{content:"×";margin-left:2px;font-size:1.2rem;line-height:1}
 @media (hover:hover){.from:hover{background:var(--ash)}}
+.promo-block{padding:var(--s2) 0 var(--s1)}
+.promo-label{margin:0 0 var(--s2);font-weight:600}
 .promo-gate{display:grid;justify-items:start;gap:var(--s3);padding:var(--s2) 0 var(--s3)}
 .promo-gate p{margin:0;color:var(--muted)}
 .promo-gate .btn{min-height:44px;padding:0 22px}
@@ -1560,7 +1562,8 @@ body.admin{min-height:100dvh;background:var(--ivory)}
 .adm-match{display:block;font-size:var(--t-m)}
 .adm-sub{display:block;color:var(--muted);font-size:var(--t-xs)}
 td .adm-sub{display:inline}
-td[data-label="Offer window (IST)"] .adm-sub,td[data-label="Home jerseys"]>.adm-sub,td[data-label="Away jerseys"]>.adm-sub{display:block}
+td[data-label="Code"] .adm-sub,td[data-label="Offer window (IST)"] .adm-sub,td[data-label="Home jerseys"]>.adm-sub,td[data-label="Away jerseys"]>.adm-sub{display:block}
+td[data-label="Code"] .adm-sub{margin-top:4px}
 .adm-jerseys{list-style:none;margin:4px 0 0;padding:0;display:grid;gap:2px}
 .adm-none{color:var(--rule);font-style:italic}
 .adm-stock{display:inline-block;margin-left:4px;padding:0 6px;border:1px solid var(--stone);font-size:var(--t-xs);color:var(--muted);white-space:nowrap}

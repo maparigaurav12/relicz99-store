@@ -6,6 +6,7 @@ import { Price, ProductFlag } from '@/components/Price';
 import { useCart } from '@/components/providers/CartProvider';
 import { useQuickOrder } from '@/components/providers/QuickOrderProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
+import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { money } from '@/lib/format';
 import { storeConfig } from '@/lib/store-config';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -120,7 +121,25 @@ export function ProductCard({
             <IconArrow />
           </button>
         ) : (
-          <a className="card-order" target="_blank" rel="noopener noreferrer" href={cardInterestWa(product)}>
+          <a
+            className="card-order"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={cardInterestWa(product)}
+            onClick={() => {
+              if (product.soldOut) return;
+              void recordWhatsAppEnquiry({
+                lines: [{ product, size: '', quantity: 1 }],
+                whatsappMessage:
+                  "Hi! I'm interested in ordering:\n\nProduct: " +
+                  product.name +
+                  '\nPrice: ' +
+                  money(product.price ?? 0) +
+                  '\nSize: ',
+                sourceUrl: product.url,
+              });
+            }}
+          >
             {orderLabel}
             <span className="sr">, {product.name}</span>
           </a>

@@ -7,6 +7,7 @@ import { useCart } from '@/components/providers/CartProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import * as analytics from '@/lib/analytics';
 import { money, priceOf } from '@/lib/format';
+import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { bagMessage, waLink } from '@/lib/whatsapp';
 import { storeConfig } from '@/lib/store-config';
 import Link from 'next/link';
@@ -27,6 +28,8 @@ export function CartDrawer() {
     if (ui.open === 'cart') {
       if (!el.open) el.showModal();
       setSent(false);
+    } else if (ui.open === 'coupons') {
+      /* keep the bag open under the coupon list */
     } else if (el.open) el.close();
   }, [ui.open]);
 
@@ -42,7 +45,16 @@ export function CartDrawer() {
   );
 
   return (
-    <dialog id="cart" className="sheet drawer" aria-labelledby="cart-title" ref={dialogRef} onClose={() => ui.closeModal()}>
+    <dialog
+      id="cart"
+      className="sheet drawer"
+      aria-labelledby="cart-title"
+      ref={dialogRef}
+      onClose={() => {
+        if (ui.open === 'coupons') return;
+        ui.closeModal();
+      }}
+    >
       <div className="drawer-head">
         <h2 id="cart-title">
           Your bag <span className="picked">{live.reduce((n, r) => n + r.line.quantity, 0) || ''}</span>
@@ -116,8 +128,8 @@ export function CartDrawer() {
         ) : null}
         <div className="bag-extras" data-bag-extras hidden={!rows.length}>
             <div className="froms" data-from />
-            <details className="extra" open={deal.results.length > 0}>
-              <summary>Promo or creator code</summary>
+            <div className="promo-block">
+              <p className="promo-label">Promo or creator code</p>
               <ul className="codes">
                 {deal.results.map((r) => (
                   <li key={r.code} className={'code' + (r.ok ? '' : ' is-off')}>
@@ -181,7 +193,7 @@ export function CartDrawer() {
                   </p>
                 </form>
               )}
-            </details>
+            </div>
             <details className="extra">
               <summary>Save it for later or get a reminder</summary>
               <form className="later" data-later>
@@ -229,15 +241,24 @@ export function CartDrawer() {
             rel="noopener noreferrer"
             href={orderHref}
             onClick={() => {
+              const lines = live.map(({ line, product }) => ({
+                product,
+                size: line.size,
+                quantity: line.quantity,
+                price: priceOf(product, line.size),
+              }));
               analytics.checkoutEnquiry({
-                lines: live.map(({ line, product }) => ({
-                  product,
-                  size: line.size,
-                  quantity: line.quantity,
-                  price: priceOf(product, line.size),
-                })),
+                lines,
                 deal,
                 source: 'bag',
+              });
+              void recordWhatsAppEnquiry({
+                lines: live.map(({ line, product }) => ({ product, size: line.size, quantity: line.quantity })),
+                whatsappMessage: bagMessage({
+                  lines: live.map(({ line, product }) => ({ product, size: line.size, quantity: line.quantity })),
+                  deal: { ...deal, subtotal: deal.subtotal, total: deal.total },
+                }),
+                couponCodes: deal.codes,
               });
               setSent(true);
             }}

@@ -9,6 +9,7 @@ import * as analytics from '@/lib/analytics';
 import { dealFor } from '@/lib/coupons-client';
 import { money, priceOf } from '@/lib/format';
 import { addedToBagMessage, readOrderFields } from '@/lib/order-form-state';
+import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { questionMessage, orderMessage, waLink } from '@/lib/whatsapp';
 import { storeConfig } from '@/lib/store-config';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -226,7 +227,21 @@ export function ProductOrderForm({
           rel="noopener noreferrer"
           onClick={(e) => {
             if (!validate(['size', 'quantity', 'pincode'])) e.preventDefault();
-            else analytics.checkoutEnquiry({ source: 'product' });
+            else {
+              analytics.checkoutEnquiry({
+                source: 'product',
+                lines: [{ product, size, quantity: qty, price: priceOf(product, size) }],
+                deal,
+              });
+              void recordWhatsAppEnquiry({
+                lines: [{ product, size, quantity: qty }],
+                whatsappMessage: orderMessage({ product, size, quantity: qty, name, pincode: pin, deal }),
+                customerName: name,
+                pincode: pin,
+                couponCodes: deal.codes,
+                sourceUrl: product.url,
+              });
+            }
           }}
         >
           Order now on WhatsApp

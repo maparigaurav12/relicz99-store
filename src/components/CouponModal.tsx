@@ -23,13 +23,12 @@ export function CouponModal() {
       if (!el.open) el.showModal();
       void refresh();
     } else if (el.open) el.close();
-  }, [ui.open]);
+  }, [ui.open, signedIn]);
 
   async function refresh() {
-    if (!signedIn) return;
     setLoading(true);
     setStatus('Loading coupons…');
-  await cart.loadCoupons();
+    await cart.loadCoupons();
     setStatus('');
     setLoading(false);
   }
@@ -42,7 +41,16 @@ export function CouponModal() {
   );
 
   return (
-    <dialog id="coupons" className="coupons" aria-labelledby="coupons-title" ref={dialogRef} onClose={() => ui.closeModal()}>
+    <dialog
+      id="coupons"
+      className="coupons"
+      aria-labelledby="coupons-title"
+      ref={dialogRef}
+      onClose={() => {
+        if (ui.open !== 'coupons') return;
+        ui.closeModal();
+      }}
+    >
       <div className="coupons-head">
         <div>
           <p className="coupons-kicker">Relicz99 offers</p>
