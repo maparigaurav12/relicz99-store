@@ -80,7 +80,12 @@ export function createApp({
     if (action.admin) return adminMatchdayResponse(request, { db, verify });
     if (action.enquiry) {
       return recordEnquiry(request, {
-        env: { ...(settings.enquiry || process.env), FIREBASE_PROJECT_ID: settings.projectId },
+        env: {
+          ...(settings.enquiry || process.env),
+          FIREBASE_PROJECT_ID: settings.projectId,
+          EXEQRA_INGEST_TOKEN: settings.exeqra.ingestToken,
+        },
+        db,
       });
     }
     if (action.open && action.run) {

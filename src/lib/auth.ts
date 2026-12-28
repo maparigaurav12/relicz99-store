@@ -92,7 +92,7 @@ export function createFirebaseVerifier({
     return {
       uid: sub,
       email: claims.email_verified === true ? String(claims.email || '') : '',
-      phone_number: String(claims.phone_number || ''),
+      phone_number: String(claims.phone_number || claims.phone || ''),
       name: String(claims.name || ''),
     };
   };

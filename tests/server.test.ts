@@ -555,7 +555,9 @@ describe('WhatsApp enquiry', () => {
     assert.equal('coupon_code' in d, false);
     assert.deepEqual(d.items.map(i => [i.order_item_id, i.line_total]), [[d.order_id + '-1', 1199], [d.order_id + '-2', 2398]]);
     assert.deepEqual(d.items[0], { order_item_id: d.order_id + '-1', product_id: 'R99-P001', variant_id: 'R99-P001-M', product_name: 'Manchester United 26/27', sku: 'R99-1-M', size: 'M', color: 'Red', quantity: 1, unit_price: 1199, line_total: 1199 });
-    assert.deepEqual([d.customer_name, d.pincode, d.notes, d.source_url, d.customer_phone, d.customer_email], ['Customer Name', '400001', 'Referral Code: ASHA10', 'https://relicz99.com/jerseys/manchester-united-26-27/', '', '']);
+    assert.deepEqual([d.customer_name, d.pincode, d.notes, d.source_url], ['Customer Name', '400001', 'Referral Code: ASHA10', 'https://relicz99.com/jerseys/manchester-united-26-27/']);
+    assert.equal('customer_phone' in d, false);
+    assert.equal('customer_email' in d, false);
     assert.equal(JSON.stringify(r.body).includes(INGEST), false);
     assert.equal(logs.join(' ').includes(INGEST), false);
   });
@@ -622,6 +624,63 @@ describe('WhatsApp enquiry', () => {
       const bad = await send(tokens.mint({ sub: 'uid-ravi', exp: Math.floor(Date.now() / 1000) - 10 }), enquiry());
       assert.equal(bad.status, 200);
       assert.equal('firebase_uid' in ingest[3].body.data, false);
+    } finally { globalThis.fetch = real; }
+  });
+  test('guest enquiries omit firebase_uid and profile fields; signed-in enquiries fill fallbacks from Users and token claims', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const real = globalThis.fetch;
+    globalThis.fetch = (input, init) => String(input).startsWith('https://www.googleapis.com/') ? tokens.fetchKeys(input) : real(input, init);
+    const baseItems = enquiry().items;
+    const bare = () => ({ currency: 'INR', items: baseItems, whatsapp_message: enquiry().whatsapp_message, notes: enquiry().notes, source_url: enquiry().source_url });
+    let profileVisitor = 0;
+    const send = (token, body) => app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', 'x-forwarded-for': '10.7.0.' + (++profileVisitor), ...(token && { authorization: 'Bearer ' + token }) }, body: JSON.stringify(body) }));
+    try {
+      assert.equal((await send(null, { ...bare(), firebase_uid: 'uid-ravi' })).status, 200);
+      const guest = ingest.at(-1).body.data;
+      assert.equal('firebase_uid' in guest, false);
+      assert.equal('customer_email' in guest, false);
+      assert.equal('customer_name' in guest, false);
+      assert.equal('customer_phone' in guest, false);
+      assert.equal('pincode' in guest, false);
+
+      assert.equal((await send(tokens.mint({ sub: 'uid-ravi' }), bare())).status, 200);
+      const logged = ingest.at(-1).body.data;
+      assert.equal(logged.firebase_uid, 'uid-ravi');
+      assert.deepEqual(
+        [logged.customer_name, logged.customer_email, logged.customer_phone, logged.pincode],
+        ['Ravi Rao', 'ravi@example.com', '+919811111111', '403001'],
+      );
+
+      assert.equal(
+        (await send(tokens.mint({ sub: 'uid-ravi' }), { ...bare(), customer_name: 'Form Name', customer_email: 'form@example.com', customer_phone: '+910000000000', pincode: '400001' })).status,
+        200,
+      );
+      const overridden = ingest.at(-1).body.data;
+      assert.deepEqual(
+        [overridden.customer_name, overridden.customer_email, overridden.customer_phone, overridden.pincode],
+        ['Form Name', 'form@example.com', '+910000000000', '400001'],
+      );
+
+      assert.equal(
+        (await send(
+          tokens.mint({ sub: 'uid-nobody', email: 'only@token.example', email_verified: true, name: 'Token Only', phone_number: '+919999999999' }),
+          bare(),
+        )).status,
+        200,
+      );
+      const tokenOnly = ingest.at(-1).body.data;
+      assert.deepEqual(
+        [tokenOnly.customer_name, tokenOnly.customer_email, tokenOnly.customer_phone],
+        ['Token Only', 'only@token.example', '+919999999999'],
+      );
+      assert.equal('pincode' in tokenOnly, false);
+
+      mock.state.fail = 502;
+      assert.equal((await send(tokens.mint({ sub: 'uid-nobody', email: 'fail@token.example', email_verified: true, name: 'After Fail' }), bare())).status, 200);
+      mock.state.fail = 0;
+      const afterFail = ingest.at(-1).body.data;
+      assert.deepEqual([afterFail.customer_name, afterFail.customer_email], ['After Fail', 'fail@token.example']);
     } finally { globalThis.fetch = real; }
   });
   test('EXEQRA_ORDER_INGESTION_TOKEN and EXEQRA_ORDER_INGESTION_URL are accepted as names too', async () => {
