@@ -26,4 +26,6 @@ Next.js (App Router) shop for [relicz99.com](https://relicz99.com/). Jerseys, pr
 
 ## Deploy (Vercel)
 
+Push source only. Do not commit `.next/` or other build output. `vercel.json` sets the framework to Next.js and leaves install, build, and output on automatic detection, which overrides the old static-site dashboard settings.
+
 Set environment variables from `.env.example`. `ALLOWED_ORIGINS` must include your production origin(s). The app uses `trailingSlash: true` so existing URLs with a trailing slash keep working.
