@@ -4,6 +4,7 @@ import { MemberSignInPanel } from '@/components/MemberSignInPanel';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { authApi, authProblem, signOutUser } from '@/lib/auth-client';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 type Campaign = {
@@ -49,7 +50,15 @@ function istLabel(iso?: string) {
   );
 }
 
+const ADMIN_NAV = [
+  { href: '/admin/', label: 'Matchday Campaigns', match: /^\/admin\/?$/ },
+  { href: '/admin/orders/', label: 'Orders', match: /^\/admin\/orders/ },
+  { href: '/admin/users/', label: 'Users & Creators', match: /^\/admin\/users/ },
+  { href: '/admin/coupons/', label: 'Coupons', match: /^\/admin\/coupons/ },
+] as const;
+
 export function AdminConsole() {
+  const pathname = usePathname();
   const { user, signedIn, loading: authLoading } = useAuth();
   const [state, setState] = useState<AdminState>('loading');
   const [data, setData] = useState<AdminPayload | null>(null);
@@ -142,9 +151,15 @@ export function AdminConsole() {
           <p>Admin</p>
         </div>
         <nav className="adm-nav" aria-label="Admin">
-          <Link href="/admin/" aria-current="page">
-            Campaigns
-          </Link>
+          {ADMIN_NAV.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item.match.test(pathname || '') ? 'page' : undefined}
+            >
+              {item.label}
+            </Link>
+          ))}
         </nav>
         <div className="adm-side-foot">
           <p className="adm-as" data-admin-session hidden={state !== 'in' && state !== 'denied'}>

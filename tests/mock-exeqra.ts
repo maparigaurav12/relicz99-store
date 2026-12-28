@@ -15,7 +15,9 @@ const IDS: Record<string, string> = {
   matchdayProducts: 'cmy6785kr00l2qp07kh27x3tk',
   product_reviews: 'product_reviews',
   review_media: 'review_media',
-  product_variants: 'product_variants',
+  product_variants: 'cmy4db3660087on07hku1iv39',
+  variants: 'cmy4db3660087on07hku1iv39',
+  creators: 'cmy4h0vk4002jqp07flvtpdex',
 };
 
 const UNIQUE: Record<string, string[]> = {
@@ -23,9 +25,11 @@ const UNIQUE: Record<string, string[]> = {
   ledger: ['entry_id'],
   product_reviews: ['review_id'],
   review_media: ['media_id'],
-  orders: ['order_id'],
+  orders: ['order_id', 'order_number'],
+  order_items: ['order_item_id'],
   products: ['product_id', 'slug'],
   coupons: ['coupon_id', 'code'],
+  creators: ['creator_id'],
   matchdayCampaigns: ['campaign_id', 'slug'],
   matchdayProducts: ['mapping_id'],
 };

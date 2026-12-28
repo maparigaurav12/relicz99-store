@@ -10,6 +10,9 @@ import * as reviews from '@/lib/reviews';
 import { recordEnquiry } from '@/lib/enquiries';
 import { matchdayResponse } from '@/lib/matchday';
 import { adminMatchdayResponse } from '@/lib/admin-matchday';
+import { adminOrdersResponse } from '@/lib/admin-orders';
+import { adminUsersResponse, adminCreatorsResponse } from '@/lib/admin-users';
+import { adminCouponsResponse } from '@/lib/admin-coupons';
 
 type JsonResult = { status: number; body: unknown };
 
@@ -24,6 +27,10 @@ type RouteAction = {
   open?: boolean;
   matchday?: boolean;
   admin?: boolean;
+  adminOrders?: boolean;
+  adminUsers?: boolean;
+  adminCreators?: boolean;
+  adminCoupons?: boolean;
   enquiry?: boolean;
   slow?: boolean;
   run?: RouteHandler | ((ctx: { request: Request }) => JsonResult | Promise<JsonResult>);
@@ -54,7 +61,49 @@ const ROUTES: Record<string, Record<string, RouteAction>> = {
     PATCH: { open: true, admin: true },
     OPTIONS: { open: true, admin: true },
   },
+  '/api/admin/orders': {
+    GET: { open: true, adminOrders: true },
+    POST: { open: true, adminOrders: true },
+    PATCH: { open: true, adminOrders: true },
+    OPTIONS: { open: true, adminOrders: true },
+  },
+  '/api/admin/users': {
+    GET: { open: true, adminUsers: true },
+    PATCH: { open: true, adminUsers: true },
+    OPTIONS: { open: true, adminUsers: true },
+  },
+  '/api/admin/creators': {
+    GET: { open: true, adminCreators: true },
+    POST: { open: true, adminCreators: true },
+    PATCH: { open: true, adminCreators: true },
+    PUT: { open: true, adminCreators: true },
+    OPTIONS: { open: true, adminCreators: true },
+  },
+  '/api/admin/coupons': {
+    GET: { open: true, adminCoupons: true },
+    POST: { open: true, adminCoupons: true },
+    PATCH: { open: true, adminCoupons: true },
+    PUT: { open: true, adminCoupons: true },
+    OPTIONS: { open: true, adminCoupons: true },
+  },
 };
+
+const ADMIN_PREFIX: { prefix: string; key: 'adminOrders' | 'adminUsers' | 'adminCreators' | 'adminCoupons' }[] = [
+  { prefix: '/api/admin/orders', key: 'adminOrders' },
+  { prefix: '/api/admin/users', key: 'adminUsers' },
+  { prefix: '/api/admin/creators', key: 'adminCreators' },
+  { prefix: '/api/admin/coupons', key: 'adminCoupons' },
+];
+
+function resolveRoute(pathname: string) {
+  if (ROUTES[pathname]) return { table: ROUTES[pathname] };
+  for (const { prefix, key } of ADMIN_PREFIX) {
+    if (pathname === prefix || pathname.startsWith(prefix + '/')) {
+      return { table: ROUTES[prefix], prefixKey: key };
+    }
+  }
+  return null;
+}
 
 export function createApp({
   db,
@@ -72,15 +121,24 @@ export function createApp({
 
   async function answer(request: Request): Promise<JsonResult | Response> {
     const pathname = new URL(request.url).pathname.replace(/\/+$/, '') || '/';
-    const route = ROUTES[pathname];
-    if (!route) throw new HttpError(404, 'not_found', 'Not found.');
-    const action = route[request.method];
+    const resolved = resolveRoute(pathname);
+    if (!resolved?.table) throw new HttpError(404, 'not_found', 'Not found.');
+    const action = resolved.table[request.method];
     if (!action) throw new HttpError(405, 'method', 'Not allowed.');
     if (action.matchday) return matchdayResponse(request);
     if (action.admin) return adminMatchdayResponse(request, { db, verify });
+    if (action.adminOrders) return adminOrdersResponse(request, { db, verify });
+    if (action.adminUsers) return adminUsersResponse(request, { db, verify });
+    if (action.adminCreators) return adminCreatorsResponse(request, { db, verify });
+    if (action.adminCoupons) return adminCouponsResponse(request, { db, verify });
     if (action.enquiry) {
       return recordEnquiry(request, {
-        env: { ...(settings.enquiry || process.env), FIREBASE_PROJECT_ID: settings.projectId },
+        env: {
+          ...(settings.enquiry || process.env),
+          FIREBASE_PROJECT_ID: settings.projectId,
+          EXEQRA_INGEST_TOKEN: settings.exeqra.ingestToken,
+        },
+        db,
       });
     }
     if (action.open && action.run) {

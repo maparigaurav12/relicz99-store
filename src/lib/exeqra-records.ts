@@ -119,6 +119,30 @@ export function createExeqraRecords({
       );
     },
 
+    async listAll(name: CollectionKey, { limit = PAGE }: { limit?: number } = {}): Promise<ExeqraRecord[]> {
+      const pageSize = Math.min(PAGE, Math.max(1, limit));
+      const collectionId = idOf(name);
+      if (!collectionId) return [];
+      const records: ExeqraRecord[] = [];
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        let r: { records?: unknown[] };
+        try {
+          r = (await call('POST', '/collections/' + encodeURIComponent(collectionId) + '/query', {
+            body: { page, limit: pageSize },
+          })) as { records?: unknown[] };
+        } catch (e) {
+          if (e instanceof ExeqraError && e.status === 404) return [];
+          throw e;
+        }
+        const batch = (Array.isArray(r?.records) ? r.records : [])
+          .filter((x): x is Record<string, unknown> => Boolean(x && typeof x === 'object'))
+          .map(normalize);
+        records.push(...batch);
+        if (batch.length < pageSize) break;
+      }
+      return records;
+    },
+
     create: async (name: CollectionKey, data: Record<string, unknown>) => {
       const collectionId = idOf(name);
       if (!collectionId) {

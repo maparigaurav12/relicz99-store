@@ -1,6 +1,7 @@
 import { HttpError, createLimiter, originAllowed, readJSON } from '@/lib/http';
-import { createFirebaseVerifier } from '@/lib/auth';
+import { createFirebaseVerifier, type AuthUser } from '@/lib/auth';
 import { resolveCoupon } from '@/lib/coupons';
+import type { ExeqraDb } from '@/lib/exeqra-records';
 
 export const DEFAULT_WORKFLOW_URL = 'https://api.exeqra.com/api/ingest/workflows/wka_ab3b957ff55ad217';
 const MAX_ITEMS = 20;
@@ -103,16 +104,21 @@ export function buildEnquiry(body: Record<string, unknown>, now = new Date()) {
   let source_url = text(body.source_url, 500);
   if (source_url && !/^https?:\/\/[^\s]+$/i.test(source_url)) source_url = '';
 
+  const customer_name = text(body.customer_name, 120);
+  const customer_phone = text(body.customer_phone, 32);
+  const customer_email = text(body.customer_email, 200);
+  const pincode = text(body.pincode, 12);
+
   return {
     data: {
       order_id,
       order_number,
-      customer_name: text(body.customer_name, 120),
-      customer_phone: text(body.customer_phone, 32),
-      customer_email: text(body.customer_email, 200),
+      ...(customer_name && { customer_name }),
+      ...(customer_phone && { customer_phone }),
+      ...(customer_email && { customer_email }),
       shipping_address: text(body.shipping_address, 500),
       city: text(body.city, 100),
-      pincode: text(body.pincode, 12),
+      ...(pincode && { pincode }),
       currency: /^[A-Z]{3}$/.test(currency) ? currency : 'INR',
       subtotal,
       discount_amount,
@@ -131,11 +137,11 @@ let verifier: ReturnType<typeof createFirebaseVerifier> | undefined;
 let verifierFor = '';
 let verifierFetch: typeof fetch | undefined;
 
-async function signedInUid(
+async function verifiedAuth(
   request: Request,
   env: NodeJS.ProcessEnv | Record<string, string | undefined>,
   fetchImpl: typeof fetch,
-) {
+): Promise<AuthUser | null> {
   const token = /^Bearer ([^\s]+)$/.exec(request.headers.get('authorization') || '')?.[1];
   const projectId = [
     'FIREBASE_PROJECT_ID',
@@ -146,16 +152,56 @@ async function signedInUid(
     .flatMap((n) => [env[n as keyof typeof env], process.env[n]])
     .find((v) => typeof v === 'string' && v.trim())
     ?.trim();
-  if (!token || !projectId) return '';
+  if (!token || !projectId) return null;
   if (!verifier || verifierFor !== projectId || verifierFetch !== fetchImpl) {
     verifier = createFirebaseVerifier({ projectId, fetch: fetchImpl });
     verifierFor = projectId;
     verifierFetch = fetchImpl;
   }
   try {
-    return (await verifier(token)).uid || '';
+    const auth = await verifier(token);
+    return auth?.uid ? auth : null;
   } catch {
-    return '';
+    return null;
+  }
+}
+
+const OPTIONAL_CUSTOMER = ['customer_name', 'customer_phone', 'customer_email', 'pincode'] as const;
+
+function omitEmptyOptionalCustomer(data: Record<string, unknown>) {
+  for (const k of OPTIONAL_CUSTOMER) {
+    if (k in data && !text(data[k], 500)) delete data[k];
+  }
+}
+
+function applyLoggedInCustomerFields(
+  body: Record<string, unknown>,
+  data: Record<string, unknown>,
+  auth: AuthUser,
+  user: Record<string, unknown> | undefined,
+) {
+  if (!text(body.customer_email, 200)) {
+    const v = text(user?.email, 200) || text(auth.email, 200);
+    if (v) data.customer_email = v;
+    else delete data.customer_email;
+  }
+  if (!text(body.customer_name, 120)) {
+    const v =
+      text(user?.full_name, 120) ||
+      text(user?.display_name, 120) ||
+      text(auth.name, 120);
+    if (v) data.customer_name = v;
+    else delete data.customer_name;
+  }
+  if (!text(body.customer_phone, 32)) {
+    const v = text(user?.phone, 32) || text(auth.phone_number, 32);
+    if (v) data.customer_phone = v;
+    else delete data.customer_phone;
+  }
+  if (!text(body.pincode, 12)) {
+    const v = text(user?.default_pincode, 12);
+    if (v) data.pincode = v;
+    else delete data.pincode;
   }
 }
 const limit = createLimiter(20);
@@ -167,11 +213,13 @@ export async function recordEnquiry(
     fetch: fetchImpl = globalThis.fetch,
     checkOrigin = false,
     log = console.error,
+    db,
   }: {
     env?: NodeJS.ProcessEnv | Record<string, string | undefined>;
     fetch?: typeof fetch;
     checkOrigin?: boolean;
     log?: (msg: string) => void;
+    db?: ExeqraDb;
   } = {},
 ) {
   const origin = request.headers.get('origin');
@@ -226,10 +274,23 @@ export async function recordEnquiry(
     if (request.method !== 'POST') throw new HttpError(405, 'method', 'Not allowed.');
     const body = await readJSON(request);
     const enquiry = buildEnquiry(body);
-    const uid = await signedInUid(request, env, fetchImpl);
-    if (uid) (enquiry.data as Record<string, unknown>).firebase_uid = uid;
+    const auth = await verifiedAuth(request, env, fetchImpl);
+    const d = enquiry.data as Record<string, unknown>;
+    if (auth) {
+      d.firebase_uid = auth.uid;
+      let user: Record<string, unknown> | undefined;
+      if (db && env.EXEQRA_INGEST_TOKEN?.trim()) {
+        try {
+          user = (await db.list('users', { firebase_uid: auth.uid }))?.[0]?.data;
+        } catch {
+          /* fail open: use token claims */
+        }
+      }
+      applyLoggedInCustomerFields(body, d, auth, user);
+    }
+    omitEmptyOptionalCustomer(d);
     const coupon = await resolveCoupon(body, {
-      signedIn: Boolean(uid),
+      signedIn: Boolean(auth),
       subtotal: enquiry.data.subtotal,
       items: enquiry.data.items,
       env,
@@ -237,7 +298,6 @@ export async function recordEnquiry(
       log,
     });
     if (coupon) {
-      const d = enquiry.data as Record<string, unknown>;
       if (coupon.coupon_id) d.coupon_id = coupon.coupon_id;
       d.coupon_code = coupon.coupon_code;
       d.discount_amount = coupon.discount_amount;
