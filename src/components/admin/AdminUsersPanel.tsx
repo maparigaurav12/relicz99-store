@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminShell, istLabel } from '@/components/admin/AdminShell';
+import { AdminPageHead, AdminTableSkeleton, istLabel } from '@/components/admin/AdminShell';
 import { authApi } from '@/lib/auth-client';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -38,11 +38,7 @@ type UserProfile = Record<string, unknown> & {
 };
 
 export function AdminUsersPanel() {
-  return (
-    <AdminShell title="Users & Creators" probeUrl="/api/admin/users">
-      {() => <UsersBody />}
-    </AdminShell>
-  );
+  return <UsersBody />;
 }
 
 function UsersBody() {
@@ -53,21 +49,40 @@ function UsersBody() {
   const [creators, setCreators] = useState<CreatorRow[]>([]);
   const [selectedUser, setSelectedUser] = useState<string | null>(null);
   const [userDetail, setUserDetail] = useState<UserProfile | null>(null);
+  const [userForm, setUserForm] = useState<Partial<UserRow> | null>(null);
   const [creatorForm, setCreatorForm] = useState<Partial<CreatorRow> | null>(null);
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
 
   const loadUsers = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (filter !== 'all') q.set('filter', filter);
-    if (query.trim()) q.set('q', query.trim());
-    const data = (await authApi('/api/admin/users' + (q.size ? '?' + q.toString() : ''))) as { users: UserRow[] };
-    setUsers(data.users || []);
+    setLoading(true);
+    setListError('');
+    try {
+      const q = new URLSearchParams();
+      if (filter !== 'all') q.set('filter', filter);
+      if (query.trim()) q.set('q', query.trim());
+      const data = (await authApi('/api/admin/users' + (q.size ? '?' + q.toString() : ''))) as { users: UserRow[] };
+      setUsers(data.users || []);
+    } catch (e) {
+      setListError((e as { message?: string }).message || 'Users couldn’t load.');
+    } finally {
+      setLoading(false);
+    }
   }, [filter, query]);
 
   const loadCreators = useCallback(async () => {
-    const q = query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '';
-    const data = (await authApi('/api/admin/creators' + q)) as { creators: CreatorRow[] };
-    setCreators(data.creators || []);
+    setLoading(true);
+    setListError('');
+    try {
+      const q = query.trim() ? '?q=' + encodeURIComponent(query.trim()) : '';
+      const data = (await authApi('/api/admin/creators' + q)) as { creators: CreatorRow[] };
+      setCreators(data.creators || []);
+    } catch (e) {
+      setListError((e as { message?: string }).message || 'Creators couldn’t load.');
+    } finally {
+      setLoading(false);
+    }
   }, [query]);
 
   useEffect(() => {
@@ -87,6 +102,25 @@ function UsersBody() {
     try {
       await authApi('/api/admin/users/' + encodeURIComponent(selectedUser), { method: 'PATCH', body: userDetail });
       setSelectedUser(null);
+      await loadUsers();
+    } catch (e) {
+      setError((e as { message?: string }).message || 'Save failed');
+    }
+  };
+
+  const createUser = async () => {
+    if (!userForm?.firebase_uid) return;
+    setError('');
+    try {
+      await authApi('/api/admin/users', {
+        method: 'POST',
+        body: {
+          ...userForm,
+          role: userForm.role || 'user',
+        },
+      });
+      setUserForm(null);
+      setTab('users');
       await loadUsers();
     } catch (e) {
       setError((e as { message?: string }).message || 'Save failed');
@@ -120,28 +154,15 @@ function UsersBody() {
 
   return (
     <>
-      <div className="adm-filters" style={{ marginBottom: '1rem' }}>
-        <button type="button" aria-pressed={tab === 'users'} onClick={() => setTab('users')}>
-          Users
-        </button>
-        <button type="button" aria-pressed={tab === 'creators'} onClick={() => setTab('creators')}>
-          Creators
-        </button>
-      </div>
-
-      <div className="adm-tools">
-        <label className="adm-search">
-          Search
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
+      <AdminPageHead title="Users & Creators">
         {tab === 'users' ? (
-          <div className="adm-filters">
-            {['all', 'admin', 'creators', 'users'].map((f) => (
-              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                {f}
-              </button>
-            ))}
-          </div>
+          <button
+            type="button"
+            className="btn btn-gold"
+            onClick={() => setUserForm({ role: 'user' })}
+          >
+            + New user
+          </button>
         ) : (
           <button
             type="button"
@@ -158,9 +179,68 @@ function UsersBody() {
             + New creator
           </button>
         )}
+      </AdminPageHead>
+
+      <div className="adm-filters adm-tabs" role="tablist" aria-label="Users or creators">
+        <button type="button" role="tab" aria-selected={tab === 'users'} aria-pressed={tab === 'users'} onClick={() => setTab('users')}>
+          Users
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'creators'}
+          aria-pressed={tab === 'creators'}
+          onClick={() => setTab('creators')}
+        >
+          Creators
+        </button>
       </div>
 
-      {tab === 'users' ? (
+      {listError ? (
+        <p className="adm-banner" role="alert">
+          {listError}
+        </p>
+      ) : null}
+
+      <div className="adm-tools">
+        <label className="adm-search">
+          Search
+          <input
+            type="search"
+            placeholder={tab === 'users' ? 'Name, email, phone or uid' : 'Creator, handle or email'}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {tab === 'users' ? (
+          <div className="adm-filters">
+            {[
+              ['all', 'All'],
+              ['admin', 'Admins'],
+              ['creators', 'Creators'],
+              ['users', 'Shoppers'],
+            ].map(([f, label]) => (
+              <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {loading ? (
+        <AdminTableSkeleton
+          columns={tab === 'users' ? 5 : 6}
+          labels={
+            tab === 'users'
+              ? ['Name', 'Email / Phone', 'Role', 'Referral', '']
+              : ['Creator', 'Type', 'Handle', 'Linked user', 'Active', '']
+          }
+        />
+      ) : tab === 'users' ? (
+        !users.length ? (
+          <p className="adm-empty">No users match this filter.</p>
+        ) : (
         <table className="adm-table">
           <thead>
             <tr>
@@ -174,17 +254,17 @@ function UsersBody() {
           <tbody>
             {users.map((u) => (
               <tr key={u.firebase_uid}>
-                <td>
+                <td data-label="Name">
                   {u.full_name || u.display_name || '—'}
                   {u.is_creator ? <span className="adm-badge"> Creator</span> : null}
                 </td>
-                <td>
+                <td data-label="Email / Phone">
                   {u.email}
                   <span className="adm-sub">{u.phone}</span>
                 </td>
-                <td>{u.role}</td>
-                <td>{u.referral_code || '—'}</td>
-                <td>
+                <td data-label="Role">{u.role}</td>
+                <td data-label="Referral">{u.referral_code || '—'}</td>
+                <td className="adm-actions">
                   <button type="button" className="btn btn-line" onClick={() => void openUser(u.firebase_uid)}>
                     View
                   </button>
@@ -193,6 +273,9 @@ function UsersBody() {
             ))}
           </tbody>
         </table>
+        )
+      ) : !creators.length ? (
+        <p className="adm-empty">No creators yet.</p>
       ) : (
         <table className="adm-table">
           <thead>
@@ -208,15 +291,15 @@ function UsersBody() {
           <tbody>
             {creators.map((c) => (
               <tr key={c.creator_id}>
-                <td>
+                <td data-label="Creator">
                   <strong>{c.creator_name}</strong>
                   <span className="adm-sub">{c.creator_id}</span>
                 </td>
-                <td>{c.creator_type}</td>
-                <td>{c.handle || '—'}</td>
-                <td>{c.auth_uid || '—'}</td>
-                <td>{c.is_active === false ? 'No' : 'Yes'}</td>
-                <td>
+                <td data-label="Type">{c.creator_type}</td>
+                <td data-label="Handle">{c.handle || '—'}</td>
+                <td data-label="Linked user">{c.auth_uid || '—'}</td>
+                <td data-label="Active">{c.is_active === false ? 'No' : 'Yes'}</td>
+                <td className="adm-actions">
                   <button type="button" className="btn btn-line" onClick={() => setCreatorForm({ ...c })}>
                     Edit
                   </button>
@@ -237,7 +320,7 @@ function UsersBody() {
           >
             <div className="drawer-head">
               <h2>User {String(userDetail.firebase_uid || '')}</h2>
-              <button type="button" onClick={() => setSelectedUser(null)}>
+              <button type="button" className="icon" aria-label="Close" onClick={() => setSelectedUser(null)}>
                 ×
               </button>
             </div>
@@ -278,8 +361,87 @@ function UsersBody() {
               </p>
             </div>
             <div className="adm-form-foot">
+              <button type="button" className="btn btn-line" onClick={() => setSelectedUser(null)}>
+                Cancel
+              </button>
               <button type="submit" className="btn btn-gold">
                 Save user
+              </button>
+            </div>
+          </form>
+        ) : null}
+      </dialog>
+
+      <dialog className="adm-drawer" open={!!userForm}>
+        {userForm ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void createUser();
+            }}
+          >
+            <div className="drawer-head">
+              <h2>New user</h2>
+              <button type="button" className="icon" aria-label="Close" onClick={() => setUserForm(null)}>
+                ×
+              </button>
+            </div>
+            {error ? <p className="adm-banner">{error}</p> : null}
+            <div className="adm-form-body adm-grid">
+              <p className="adm-help adm-wide">
+                Create a store user record. Use the Firebase uid from the account that will sign in.
+              </p>
+              <p className="field adm-wide">
+                <label>Firebase uid</label>
+                <input
+                  value={userForm.firebase_uid || ''}
+                  onChange={(e) => setUserForm({ ...userForm, firebase_uid: e.target.value })}
+                  required
+                />
+              </p>
+              <p className="field">
+                <label>Full name</label>
+                <input
+                  value={userForm.full_name || ''}
+                  onChange={(e) => setUserForm({ ...userForm, full_name: e.target.value })}
+                />
+              </p>
+              <p className="field">
+                <label>Display name</label>
+                <input
+                  value={userForm.display_name || ''}
+                  onChange={(e) => setUserForm({ ...userForm, display_name: e.target.value })}
+                />
+              </p>
+              <p className="field">
+                <label>Email</label>
+                <input
+                  type="email"
+                  value={userForm.email || ''}
+                  onChange={(e) => setUserForm({ ...userForm, email: e.target.value })}
+                />
+              </p>
+              <p className="field">
+                <label>Phone</label>
+                <input value={userForm.phone || ''} onChange={(e) => setUserForm({ ...userForm, phone: e.target.value })} />
+              </p>
+              <p className="field">
+                <label>Role</label>
+                <select
+                  value={userForm.role || 'user'}
+                  onChange={(e) => setUserForm({ ...userForm, role: e.target.value })}
+                >
+                  <option value="user">user</option>
+                  <option value="admin">admin</option>
+                </select>
+              </p>
+            </div>
+            <div className="adm-form-foot">
+              <button type="button" className="btn btn-line" onClick={() => setUserForm(null)}>
+                Cancel
+              </button>
+              <button type="submit" className="btn btn-gold">
+                Create user
               </button>
             </div>
           </form>
@@ -296,13 +458,16 @@ function UsersBody() {
           >
             <div className="drawer-head">
               <h2>{creatorForm.creator_id ? 'Edit creator' : 'New creator'}</h2>
-              <button type="button" onClick={() => setCreatorForm(null)}>
+              <button type="button" className="icon" aria-label="Close" onClick={() => setCreatorForm(null)}>
                 ×
               </button>
             </div>
             {error ? <p className="adm-banner">{error}</p> : null}
             <CreatorFormFields form={creatorForm} setForm={setCreatorForm} />
             <div className="adm-form-foot">
+              <button type="button" className="btn btn-line" onClick={() => setCreatorForm(null)}>
+                Cancel
+              </button>
               <button type="submit" className="btn btn-gold">
                 Save creator
               </button>

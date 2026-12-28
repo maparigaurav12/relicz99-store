@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminShell } from '@/components/admin/AdminShell';
+import { AdminPageHead, AdminTableSkeleton } from '@/components/admin/AdminShell';
 import { isoToIstDatetimeLocal, istDatetimeLocalToIso } from '@/lib/admin-datetime';
 import { authApi } from '@/lib/auth-client';
 import { useCallback, useEffect, useState } from 'react';
@@ -29,15 +29,13 @@ type CouponRow = {
 type CreatorOption = { creator_id: string; creator_name: string; is_active?: boolean };
 
 export function AdminCouponsPanel() {
-  return (
-    <AdminShell title="Coupons" probeUrl="/api/admin/coupons">
-      {() => <CouponsBody />}
-    </AdminShell>
-  );
+  return <CouponsBody />;
 }
 
 function CouponsBody() {
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
   const [creators, setCreators] = useState<CreatorOption[]>([]);
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
@@ -55,12 +53,20 @@ function CouponsBody() {
   }, []);
 
   const load = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (query.trim()) q.set('q', query.trim());
-    if (type) q.set('type', type);
-    if (active) q.set('active', active);
-    const data = (await authApi('/api/admin/coupons' + (q.size ? '?' + q.toString() : ''))) as { coupons: CouponRow[] };
-    setCoupons(data.coupons || []);
+    setLoading(true);
+    setListError('');
+    try {
+      const q = new URLSearchParams();
+      if (query.trim()) q.set('q', query.trim());
+      if (type) q.set('type', type);
+      if (active) q.set('active', active);
+      const data = (await authApi('/api/admin/coupons' + (q.size ? '?' + q.toString() : ''))) as { coupons: CouponRow[] };
+      setCoupons(data.coupons || []);
+    } catch (e) {
+      setListError((e as { message?: string }).message || 'Coupons couldn’t load.');
+    } finally {
+      setLoading(false);
+    }
   }, [query, type, active]);
 
   useEffect(() => {
@@ -101,7 +107,7 @@ function CouponsBody() {
 
   return (
     <>
-      <div className="adm-head-do" style={{ marginBottom: '1rem' }}>
+      <AdminPageHead title="Coupons">
         <button
           type="button"
           className="btn btn-gold"
@@ -109,7 +115,13 @@ function CouponsBody() {
         >
           + New coupon
         </button>
-      </div>
+      </AdminPageHead>
+
+      {listError ? (
+        <p className="adm-banner" role="alert">
+          {listError}
+        </p>
+      ) : null}
 
       <div className="adm-tools">
         <label className="adm-search">
@@ -139,6 +151,11 @@ function CouponsBody() {
         </div>
       </div>
 
+      {loading ? (
+        <AdminTableSkeleton columns={6} labels={['Code', 'Type', 'Discount', 'Active', 'Campaign', '']} />
+      ) : !coupons.length ? (
+        <p className="adm-empty">No coupons match this filter.</p>
+      ) : (
       <table className="adm-table">
         <thead>
           <tr>
@@ -153,18 +170,18 @@ function CouponsBody() {
         <tbody>
           {coupons.map((c) => (
             <tr key={c.coupon_id}>
-              <td>
+              <td data-label="Code">
                 <span className="adm-code">{c.code}</span>
                 <span className="adm-sub">{c.coupon_id}</span>
               </td>
-              <td>{c.coupon_type}</td>
-              <td>
+              <td data-label="Type">{c.coupon_type}</td>
+              <td data-label="Discount">
                 {c.discount_value}
                 {c.discount_type === 'PERCENTAGE' ? '%' : ' INR'}
               </td>
-              <td>{c.is_active ? 'Yes' : 'No'}</td>
-              <td>{c.campaign_id || '—'}</td>
-              <td>
+              <td data-label="Active">{c.is_active ? 'Yes' : 'No'}</td>
+              <td data-label="Campaign">{c.campaign_id || '—'}</td>
+              <td className="adm-actions">
                 <button type="button" className="btn btn-line" onClick={() => void open(c.coupon_id)}>
                   Edit
                 </button>
@@ -173,6 +190,7 @@ function CouponsBody() {
           ))}
         </tbody>
       </table>
+      )}
 
       <dialog className="adm-drawer" open={!!form}>
         {form ? (
@@ -184,13 +202,16 @@ function CouponsBody() {
           >
             <div className="drawer-head">
               <h2>{form.coupon_id ? 'Edit coupon' : 'New coupon'}</h2>
-              <button type="button" onClick={() => setForm(null)}>
+              <button type="button" className="icon" aria-label="Close" onClick={() => setForm(null)}>
                 ×
               </button>
             </div>
             {error ? <p className="adm-banner">{error}</p> : null}
             <CouponFormFields form={form} setForm={setForm} creators={creators} />
             <div className="adm-form-foot">
+              <button type="button" className="btn btn-line" onClick={() => setForm(null)}>
+                Cancel
+              </button>
               <button type="submit" className="btn btn-gold">
                 Save coupon
               </button>

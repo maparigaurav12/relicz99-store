@@ -13,6 +13,8 @@ import { adminMatchdayResponse } from '@/lib/admin-matchday';
 import { adminOrdersResponse } from '@/lib/admin-orders';
 import { adminUsersResponse, adminCreatorsResponse } from '@/lib/admin-users';
 import { adminCouponsResponse } from '@/lib/admin-coupons';
+import { adminSessionResponse } from '@/lib/admin-session';
+import { adminDashboardResponse } from '@/lib/admin-dashboard';
 
 type JsonResult = { status: number; body: unknown };
 
@@ -31,6 +33,8 @@ type RouteAction = {
   adminUsers?: boolean;
   adminCreators?: boolean;
   adminCoupons?: boolean;
+  adminSession?: boolean;
+  adminDashboard?: boolean;
   enquiry?: boolean;
   slow?: boolean;
   run?: RouteHandler | ((ctx: { request: Request }) => JsonResult | Promise<JsonResult>);
@@ -54,6 +58,14 @@ const ROUTES: Record<string, Record<string, RouteAction>> = {
     GET: { open: true, matchday: true },
     OPTIONS: { open: true, matchday: true },
   },
+  '/api/admin/session': {
+    GET: { open: true, adminSession: true },
+    OPTIONS: { open: true, adminSession: true },
+  },
+  '/api/admin/dashboard': {
+    GET: { open: true, adminDashboard: true },
+    OPTIONS: { open: true, adminDashboard: true },
+  },
   '/api/admin/matchday': {
     GET: { open: true, admin: true },
     POST: { open: true, admin: true },
@@ -69,6 +81,7 @@ const ROUTES: Record<string, Record<string, RouteAction>> = {
   },
   '/api/admin/users': {
     GET: { open: true, adminUsers: true },
+    POST: { open: true, adminUsers: true },
     PATCH: { open: true, adminUsers: true },
     OPTIONS: { open: true, adminUsers: true },
   },
@@ -127,6 +140,8 @@ export function createApp({
     if (!action) throw new HttpError(405, 'method', 'Not allowed.');
     if (action.matchday) return matchdayResponse(request);
     if (action.admin) return adminMatchdayResponse(request, { db, verify });
+    if (action.adminSession) return adminSessionResponse(request, { db, verify });
+    if (action.adminDashboard) return adminDashboardResponse(request, { db, verify });
     if (action.adminOrders) return adminOrdersResponse(request, { db, verify });
     if (action.adminUsers) return adminUsersResponse(request, { db, verify });
     if (action.adminCreators) return adminCreatorsResponse(request, { db, verify });

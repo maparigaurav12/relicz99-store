@@ -1492,7 +1492,10 @@ body.admin{min-height:100dvh;background:var(--ivory)}
 .adm-bar,.adm-scrim{display:none}
 .adm-frame{min-width:0}
 .adm{max-width:1320px;margin:0 auto;padding:var(--s6) var(--s5) var(--s8)}
-.adm-wait{padding:var(--s8) 0;color:var(--muted)}
+.adm-wait{display:flex;align-items:center;gap:var(--s3);padding:var(--s8) 0;color:var(--muted)}
+.adm-spinner{width:22px;height:22px;flex:none;border:2px solid var(--stone);border-top-color:var(--gold-deep);border-radius:50%;animation:adm-spin .7s linear infinite}
+@keyframes adm-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.adm-spinner{animation:none;border-top-color:var(--stone);opacity:.7}}
 .adm-signin{margin-top:var(--s4)}
 .adm-denied,.adm-error{max-width:60ch;padding:var(--s7) 0}
 .adm-denied p,.adm-error p{margin:var(--s3) 0 var(--s5)}
@@ -1500,7 +1503,25 @@ body.admin{min-height:100dvh;background:var(--ivory)}
 .adm h1.big{font-size:clamp(1.75rem,1.2rem + 1.6vw,2.75rem)}
 .adm-head h1{margin:.1em 0}
 .adm-as{color:var(--muted);font-size:var(--t-s)}
-.adm-head-do{display:flex;gap:var(--s3);align-items:center}
+.adm-head-do{display:flex;flex-wrap:wrap;gap:var(--s3);align-items:center;justify-content:flex-end}
+.adm-tabs{margin:var(--s5) 0 0}
+.adm-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:var(--s3);margin:var(--s5) 0 var(--s4)}
+.adm-stat{display:grid;gap:6px;padding:var(--s4);border:1px solid var(--stone);background:#fbf7ee}
+.adm-stat strong{font-size:clamp(1.4rem,1.1rem + 1vw,1.9rem);font-stretch:72%;font-weight:850;letter-spacing:-.02em}
+.adm-stat span{color:var(--muted);font-size:var(--t-s)}
+.adm-status-row{display:flex;flex-wrap:wrap;gap:var(--s2);margin:0 0 var(--s5)}
+.adm-status-chip{display:flex;align-items:center;gap:8px;padding:6px 12px;border:1px solid var(--stone);background:#fffdf8;font-size:var(--t-s)}
+.adm-status-chip span{color:var(--muted)}
+.adm-section-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3);margin:var(--s5) 0 var(--s3)}
+.adm-section-head h2{font-size:var(--t-l);font-weight:700}
+.adm-section-head a{font-size:var(--t-s);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.adm-skel{display:block;height:.85em;width:68%;background-color:var(--skel);background-image:linear-gradient(100deg,rgb(255 255 255/0) 30%,var(--skel-hi) 50%,rgb(255 255 255/0) 70%);background-size:250% 100%;background-repeat:no-repeat;animation:shimmer 1.8s ease-in-out infinite}
+.adm-skel-wide{width:86%}
+.adm-skel-th{width:54%;height:.7em}
+.adm-skel-stat{width:42%;height:1.4em}
+.adm-table-skel td{vertical-align:middle}
+.adm-table td.adm-actions,.adm-table td:last-child{white-space:nowrap}
+.adm-drawer .adm-wait{padding:var(--s6) var(--s5)}
 .adm .hub-signout{color:var(--ink)}
 .adm-denied .hub-signout,.adm-error .hub-signout{color:var(--ink)}
 @media (hover:hover){
@@ -1586,7 +1607,8 @@ td[data-label="Offer window (IST)"] .adm-sub,td[data-label="Home jerseys"]>.adm-
 @media (max-width:699px){
   .adm{padding:var(--s5) var(--s3) var(--s7)}
   .adm-grid,.adm-pickers{grid-template-columns:1fr}
-  .adm-head-do{width:100%}
+  .adm-head-do{width:100%;justify-content:stretch}
+  .adm-head-do .btn{flex:1}
   .adm-drawer{width:100vw}
   .adm-form-body{padding:var(--s3)}
   .adm-form-foot{padding:var(--s3)}

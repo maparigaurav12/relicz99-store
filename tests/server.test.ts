@@ -1354,11 +1354,14 @@ describe('Admin orders, users, creators, coupons API', () => {
   });
 
   const routes = [
+    ['GET', '/api/admin/session'],
+    ['GET', '/api/admin/dashboard'],
     ['GET', '/api/admin/orders'],
     ['POST', '/api/admin/orders'],
     ['POST', '/api/admin/orders/quote'],
     ['PATCH', '/api/admin/orders/ORD-PLACEHOLDER'],
     ['GET', '/api/admin/users'],
+    ['POST', '/api/admin/users'],
     ['PATCH', '/api/admin/users/uid-shopper'],
     ['GET', '/api/admin/creators'],
     ['POST', '/api/admin/creators'],
@@ -1377,6 +1380,48 @@ describe('Admin orders, users, creators, coupons API', () => {
     }
     assert.equal(mgmtWrites().length, 0);
     assert.equal((await call('GET', '/api/admin/orders', { token: admin() })).status, 200);
+  });
+
+  test('GET /api/admin/session and dashboard return overview data for admins', async () => {
+    const session = await call('GET', '/api/admin/session', { token: admin() });
+    assert.equal(session.status, 200);
+    assert.equal(session.body.user.role, 'admin');
+
+    const created = await call('POST', '/api/admin/orders', {
+      token: admin(),
+      body: {
+        customer_name: 'Dash Buyer',
+        items: [{ product_id: 'p-liv', size: 'M', quantity: 1 }],
+      },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+
+    const dash = await call('GET', '/api/admin/dashboard', { token: admin() });
+    assert.equal(dash.status, 200, JSON.stringify(dash.body));
+    assert.equal(dash.body.totals.users, 2);
+    assert.equal(dash.body.totals.orders, 1);
+    assert.equal(dash.body.latest_orders.length, 1);
+    assert.equal(dash.body.latest_orders[0].customer_name, 'Dash Buyer');
+    assert.ok(dash.body.orders_by_status);
+  });
+
+  test('POST /api/admin/users creates a store user', async () => {
+    const missing = await call('POST', '/api/admin/users', { token: admin(), body: { email: 'new@example.com' } });
+    assert.equal(missing.status, 400);
+    const created = await call('POST', '/api/admin/users', {
+      token: admin(),
+      body: { firebase_uid: 'uid-new', email: 'new@example.com', full_name: 'New Shopper', role: 'user' },
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    assert.equal(created.body.profile.firebase_uid, 'uid-new');
+    assert.equal(created.body.profile.email, 'new@example.com');
+    const clash = await call('POST', '/api/admin/users', {
+      token: admin(),
+      body: { firebase_uid: 'uid-new', email: 'again@example.com', full_name: 'Again' },
+    });
+    assert.equal(clash.status, 409);
+    const list = await call('GET', '/api/admin/users', { token: admin() });
+    assert.ok(list.body.users.some((u: { firebase_uid: string }) => u.firebase_uid === 'uid-new'));
   });
 
   test('POST order uses variant price and coupon; creates order + items', async () => {

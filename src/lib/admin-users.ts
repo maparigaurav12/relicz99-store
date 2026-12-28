@@ -8,6 +8,7 @@ import {
   text,
 } from '@/lib/admin-common';
 import { HttpError, readJSON } from '@/lib/http';
+import { makeReferralCode } from '@/lib/profile';
 import type { ExeqraDb } from '@/lib/exeqra-records';
 import type { AuthUser } from '@/lib/auth';
 
@@ -91,6 +92,42 @@ export function parseCreatorsPath(pathname: string) {
   if (!rest || rest === '/') return { action: 'list' as const };
   const id = decodeURIComponent(rest.split('/').filter(Boolean)[0] || '');
   return id ? { action: 'detail' as const, creatorId: id } : { action: 'list' as const };
+}
+
+async function freeReferralCode(db: ExeqraDb, name: string | undefined) {
+  for (let i = 0; i < 6; i++) {
+    const code = makeReferralCode(name, Math.min(i, 2));
+    const taken = await db.list('users', { referral_code: code }, { ignoreCase: true });
+    if (!taken?.length) return code;
+  }
+  return null;
+}
+
+function readUserCreate(body: Record<string, unknown>) {
+  const errors: Record<string, string> = {};
+  const firebase_uid = text(body.firebase_uid, 128);
+  if (!firebase_uid) errors.firebase_uid = 'Enter the Firebase uid.';
+  const email = text(body.email, 200);
+  const phone = text(body.phone, 32);
+  const full_name = text(body.full_name, 120);
+  const display_name = text(body.display_name, 120);
+  if (!email && !phone && !full_name) errors.email = 'Enter an email, phone, or name.';
+  const role = text(body.role).toLowerCase() || 'user';
+  if (!USER_ROLES.includes(role as (typeof USER_ROLES)[number])) errors.role = 'Invalid role.';
+  if (Object.keys(errors).length) throw new HttpError(400, 'check_fields', 'Check the marked fields.', errors);
+  const now = new Date().toISOString();
+  return {
+    firebase_uid,
+    email,
+    phone,
+    full_name,
+    display_name,
+    default_pincode: text(body.default_pincode, 12),
+    birthday: text(body.birthday, 32),
+    role,
+    created_at: now,
+    updated_at: now,
+  };
 }
 
 function readUserPatch(body: Record<string, unknown>, selfUid: string, targetUid: string) {
@@ -209,6 +246,17 @@ export async function adminUsersResponse(
         );
       }
       return json({ user, users, write_configured: missing.length === 0, missing_write_env: missing });
+    }
+
+    if (parsed.action === 'list' && request.method === 'POST') {
+      assertWriteConfigured(env);
+      const body = await readJSON(request);
+      const data = readUserCreate(body);
+      const clash = (await db.list('users', { firebase_uid: data.firebase_uid })) || [];
+      if (clash.length) throw new HttpError(409, 'exists', 'A user with this Firebase uid already exists.');
+      const referral_code = await freeReferralCode(db, data.full_name || data.display_name);
+      const created = await db.create('users', { ...data, ...(referral_code && { referral_code }) });
+      return json({ ok: true, profile: normaliseUser(created.data), record_id: created.id });
     }
 
     if (parsed.action === 'detail' && request.method === 'GET' && parsed.uid) {

@@ -5,7 +5,15 @@ import { useAuth } from '@/components/providers/AuthProvider';
 import { authApi, authProblem, signOutUser } from '@/lib/auth-client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
 
 export type AdminSession = {
   email: string;
@@ -16,22 +24,109 @@ export type AdminSession = {
 
 type AdminState = 'loading' | 'out' | 'denied' | 'error' | 'in';
 
+type AdminContextValue = {
+  session: AdminSession;
+  reload: () => Promise<void>;
+};
+
+const AdminContext = createContext<AdminContextValue | null>(null);
+
 const NAV = [
-  { href: '/admin/', label: 'Matchday Campaigns', match: /^\/admin\/?$/ },
+  { href: '/admin/', label: 'Dashboard', match: /^\/admin\/?$/ },
   { href: '/admin/orders/', label: 'Orders', match: /^\/admin\/orders/ },
   { href: '/admin/users/', label: 'Users & Creators', match: /^\/admin\/users/ },
   { href: '/admin/coupons/', label: 'Coupons', match: /^\/admin\/coupons/ },
+  { href: '/admin/matchday/', label: 'Matchday Campaigns', match: /^\/admin\/matchday/ },
 ] as const;
 
-export function AdminShell({
-  children,
+const TITLES: { match: RegExp; title: string }[] = [
+  { match: /^\/admin\/?$/, title: 'Dashboard' },
+  { match: /^\/admin\/orders/, title: 'Orders' },
+  { match: /^\/admin\/users/, title: 'Users & Creators' },
+  { match: /^\/admin\/coupons/, title: 'Coupons' },
+  { match: /^\/admin\/matchday/, title: 'Matchday Campaigns' },
+];
+
+export function useAdminSession() {
+  const ctx = useContext(AdminContext);
+  if (!ctx) throw new Error('Admin session is not ready.');
+  return ctx;
+}
+
+export function AdminPageHead({
   title,
-  probeUrl = '/api/admin/matchday',
+  children,
 }: {
-  children: (ctx: { session: AdminSession; reload: () => Promise<void> }) => ReactNode;
-  title: string;
-  probeUrl?: string;
+  title?: string;
+  children?: ReactNode;
 }) {
+  const pathname = usePathname() || '';
+  const heading = title || TITLES.find((t) => t.match.test(pathname))?.title || 'Admin';
+  return (
+    <header className="adm-head">
+      <div>
+        <h1 className="big" id="adm-title" tabIndex={-1}>
+          {heading}
+        </h1>
+      </div>
+      {children ? <div className="adm-head-do">{children}</div> : null}
+    </header>
+  );
+}
+
+export function AdminAccessWait() {
+  return (
+    <div className="adm-wait" data-admin-state="loading">
+      <span className="adm-spinner" aria-hidden="true" />
+      <p role="status">Checking your access…</p>
+      <noscript>
+        <p>Turn on JavaScript to use the admin console.</p>
+      </noscript>
+    </div>
+  );
+}
+
+export function AdminTableSkeleton({
+  columns,
+  rows = 6,
+  labels,
+}: {
+  columns: number;
+  rows?: number;
+  labels?: string[];
+}) {
+  return (
+    <div className="adm-list" aria-busy="true" aria-live="polite">
+      <p className="sr" role="status">
+        Loading table…
+      </p>
+      <table className="adm-table adm-table-skel">
+        <thead>
+          <tr>
+            {Array.from({ length: columns }, (_, i) => (
+              <th key={i} scope="col">
+                {labels?.[i] || <span className="adm-skel adm-skel-th" />}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: rows }, (_, r) => (
+            <tr key={r}>
+              {Array.from({ length: columns }, (_, c) => (
+                <td key={c}>
+                  <span className={'adm-skel' + (c === 0 ? ' adm-skel-wide' : '')} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { user, signedIn, loading: authLoading } = useAuth();
   const [state, setState] = useState<AdminState>('loading');
@@ -49,7 +144,7 @@ export function AdminShell({
     setState('loading');
     setLoadError('');
     try {
-      const payload = (await authApi(probeUrl)) as {
+      const payload = (await authApi('/api/admin/session')) as {
         user?: { email?: string; role?: string };
         write_configured?: boolean;
         missing_write_env?: string[];
@@ -75,7 +170,7 @@ export function AdminShell({
         setState('error');
       }
     }
-  }, [probeUrl, user?.email]);
+  }, [user?.email]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -86,12 +181,23 @@ export function AdminShell({
     void load();
   }, [authLoading, signedIn, load]);
 
+  useEffect(() => {
+    setNav(false);
+  }, [pathname]);
+
   const writeBanner =
     session?.write_configured === false
       ? 'Saving is switched off until these environment variables are added to the Vercel project: ' +
         (session.missing_write_env || []).join(', ') +
         '.'
       : '';
+
+  const ctx = useMemo(
+    () => (session ? { session, reload: load } : null),
+    [session, load],
+  );
+
+  const checking = authLoading || state === 'loading';
 
   return (
     <div className="adm-app" data-admin>
@@ -154,10 +260,8 @@ export function AdminShell({
         </header>
         <main id="main">
           <div className="adm">
-            <div className="adm-wait" data-admin-state="loading" hidden={state !== 'loading'}>
-              <p role="status">Checking your access…</p>
-            </div>
-            <div data-admin-state="out" hidden={state !== 'out'}>
+            {checking ? <AdminAccessWait /> : null}
+            <div data-admin-state="out" hidden={checking || state !== 'out'}>
               <MemberSignInPanel
                 idPrefix="adm"
                 titleTag="h1"
@@ -168,16 +272,25 @@ export function AdminShell({
                 onSignedIn={() => void load()}
               />
             </div>
-            <section className="adm-denied" data-admin-state="denied" hidden={state !== 'denied'}>
+            <section className="adm-denied" data-admin-state="denied" hidden={checking || state !== 'denied'}>
               <p className="hub-kicker">Relicz99 admin</p>
               <h1 className="big" tabIndex={-1}>
                 Admin access required
               </h1>
               <p>
-                You’re signed in as <strong>{sessionEmail}</strong>, but this account isn’t an admin.
+                You’re signed in as <strong>{sessionEmail}</strong>, but this account isn’t an admin. Ask the store
+                owner if you need access.
               </p>
+              <div className="ctas">
+                <Link className="btn" href="/">
+                  Back to the shop
+                </Link>
+                <button type="button" className="btn btn-line" data-sign-out onClick={() => signOutUser()}>
+                  Sign out
+                </button>
+              </div>
             </section>
-            <section className="adm-error" data-admin-state="error" hidden={state !== 'error'}>
+            <section className="adm-error" data-admin-state="error" hidden={checking || state !== 'error'}>
               <h1 className="big">The admin console couldn’t load</h1>
               <p className="error" role="alert">
                 {loadError}
@@ -186,24 +299,29 @@ export function AdminShell({
                 Try again
               </button>
             </section>
-            <section className="adm-console" data-admin-state="in" hidden={state !== 'in'} aria-labelledby="adm-title">
-              <header className="adm-head">
-                <div>
-                  <h1 className="big" id="adm-title" tabIndex={-1}>
-                    {title}
-                  </h1>
-                </div>
-              </header>
-              {writeBanner ? (
-                <p className="adm-banner" role="alert">
-                  {writeBanner}
-                </p>
-              ) : null}
-              {session ? children({ session, reload: load }) : null}
-            </section>
+            {state === 'in' && ctx ? (
+              <AdminContext.Provider value={ctx}>
+                <section className="adm-console" data-admin-state="in" aria-labelledby="adm-title">
+                  {writeBanner ? (
+                    <p className="adm-banner" role="alert">
+                      {writeBanner}
+                    </p>
+                  ) : null}
+                  {children}
+                </section>
+              </AdminContext.Provider>
+            ) : null}
           </div>
         </main>
       </div>
+      <button
+        type="button"
+        className="adm-scrim"
+        data-admin-nav-close
+        hidden={!navOpen}
+        aria-label="Close admin menu"
+        onClick={() => setNav(false)}
+      />
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminShell, istLabel } from '@/components/admin/AdminShell';
+import { AdminPageHead, AdminTableSkeleton, istLabel } from '@/components/admin/AdminShell';
 import { authApi } from '@/lib/auth-client';
 import { useCallback, useEffect, useState } from 'react';
 
@@ -67,15 +67,13 @@ type Catalog = {
 const STATUSES = ['ENQUIRY_SENT', 'CONFIRMED', 'PAID', 'SHIPPED', 'DELIVERED', 'CANCELLED'];
 
 export function AdminOrdersPanel() {
-  return (
-    <AdminShell title="Orders" probeUrl="/api/admin/orders">
-      {() => <OrdersBody />}
-    </AdminShell>
-  );
+  return <OrdersBody />;
 }
 
 function OrdersBody() {
   const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [filterCoupon, setFilterCoupon] = useState('');
@@ -95,14 +93,22 @@ function OrdersBody() {
   const [quoteError, setQuoteError] = useState('');
 
   const loadList = useCallback(async () => {
-    const q = new URLSearchParams();
-    if (query.trim()) q.set('q', query.trim());
-    if (status) q.set('status', status);
-    if (filterCoupon.trim()) q.set('coupon', filterCoupon.trim());
-    if (filterCreator.trim()) q.set('creator', filterCreator.trim());
-    const path = '/api/admin/orders' + (q.size ? '?' + q.toString() : '');
-    const data = (await authApi(path)) as { orders: OrderRow[] };
-    setOrders(data.orders || []);
+    setLoading(true);
+    setListError('');
+    try {
+      const q = new URLSearchParams();
+      if (query.trim()) q.set('q', query.trim());
+      if (status) q.set('status', status);
+      if (filterCoupon.trim()) q.set('coupon', filterCoupon.trim());
+      if (filterCreator.trim()) q.set('creator', filterCreator.trim());
+      const path = '/api/admin/orders' + (q.size ? '?' + q.toString() : '');
+      const data = (await authApi(path)) as { orders: OrderRow[] };
+      setOrders(data.orders || []);
+    } catch (e) {
+      setListError((e as { message?: string }).message || 'Orders couldn’t load.');
+    } finally {
+      setLoading(false);
+    }
   }, [query, status, filterCoupon, filterCreator]);
 
   useEffect(() => {
@@ -203,11 +209,17 @@ function OrdersBody() {
 
   return (
     <>
-      <div className="adm-head-do" style={{ marginBottom: '1rem' }}>
+      <AdminPageHead title="Orders">
         <button type="button" className="btn btn-gold" onClick={() => void openCreate()}>
           + New order
         </button>
-      </div>
+      </AdminPageHead>
+
+      {listError ? (
+        <p className="adm-banner" role="alert">
+          {listError}
+        </p>
+      ) : null}
 
       <div className="adm-tools">
         <label className="adm-search">
@@ -249,6 +261,12 @@ function OrdersBody() {
         </div>
       </div>
 
+      {loading ? (
+        <AdminTableSkeleton
+          columns={9}
+          labels={['Order', 'Date (IST)', 'Customer', 'Items', 'Totals', 'Status', 'Coupon / Creator', 'Channel', '']}
+        />
+      ) : (
       <div className="adm-list">
         {!orders.length ? (
           <p className="adm-empty">No orders yet.</p>
@@ -293,7 +311,7 @@ function OrdersBody() {
                     {o.creator_id ? <span className="adm-sub">{o.creator_id}</span> : null}
                   </td>
                   <td data-label="Channel">{o.channel}</td>
-                  <td>
+                  <td className="adm-actions">
                     <button type="button" className="btn btn-line" onClick={() => void openOrder(o.order_id)}>
                       View / Edit
                     </button>
@@ -304,6 +322,7 @@ function OrdersBody() {
           </table>
         )}
       </div>
+      )}
 
       <dialog className="adm-drawer" open={!!selected}>
         {detail ? (
@@ -397,7 +416,10 @@ function OrdersBody() {
             </div>
           </form>
         ) : (
-          <p>Loading…</p>
+          <div className="adm-wait">
+            <span className="adm-spinner" aria-hidden="true" />
+            <p role="status">Loading order…</p>
+          </div>
         )}
       </dialog>
     </>
