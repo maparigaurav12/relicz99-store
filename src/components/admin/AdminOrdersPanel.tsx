@@ -28,6 +28,10 @@ type OrderRow = {
   creator_id?: string;
   channel?: string;
   notes?: string;
+  tracking_courier?: string;
+  tracking_number?: string;
+  tracking_url?: string;
+  tracking_eta?: string;
 };
 
 type LineItem = {
@@ -427,6 +431,31 @@ function OrdersBody() {
                   {quote.coupon_reject_reason ? ' — ' + quote.coupon_reject_reason : ''}
                 </p>
               ) : null}
+            </fieldset>
+            <fieldset className="adm-fs">
+              <legend>Tracking</legend>
+              <p className="adm-help">Shown to the customer on their order once filled in.</p>
+              <div className="adm-grid">
+                {(
+                  [
+                    ['tracking_courier', 'Courier', 'text', 'e.g. Delhivery'],
+                    ['tracking_number', 'Tracking number', 'text', 'AWB or consignment number'],
+                    ['tracking_url', 'Tracking link', 'url', 'https://'],
+                    ['tracking_eta', 'Estimated delivery', 'date', ''],
+                  ] as const
+                ).map(([key, label, type, placeholder]) => (
+                  <div className="field" key={key}>
+                    <label htmlFor={'adm-' + key}>{label}</label>
+                    <input
+                      id={'adm-' + key}
+                      type={type === 'date' && detail.order[key] && !/^\d{4}-\d{2}-\d{2}$/.test(detail.order[key] || '') ? 'text' : type}
+                      placeholder={placeholder}
+                      value={detail.order[key] || ''}
+                      onChange={(e) => setDetail({ ...detail, order: { ...detail.order, [key]: e.target.value } })}
+                    />
+                  </div>
+                ))}
+              </div>
             </fieldset>
           </AdminFormModal>
       ) : null}

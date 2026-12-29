@@ -381,6 +381,51 @@ describe('orders', () => {
     assert.equal('coupon_code' in r.body.orders[1], false);
     assert.doesNotMatch(JSON.stringify(r.body), /SECRET|uid-|R99-2001|R99-3001/);
   });
+  test('order details include images, totals, delivery and tracking, without internal notes', async () => {
+    const data = seed();
+    data.products[0].primary_image_url = 'assets/products/liv.jpg';
+    Object.assign(data.orders[0], {
+      subtotal: 1199, shipping_amount: 0, shipping_address: '12 Main St', city: 'Panaji', pincode: '403001',
+      notes: 'SECRET staff note\n[Tracking courier] Delhivery\n[Tracking number] AWB1\n[Tracking link] javascript:alert(1)',
+    });
+    data.order_items.push({ order_item_id: 'i-x', order_id: 'o-1', product_id: 'p-ars', product_name: '(Removed) Arsenal', size: 'M', quantity: 1, unit_price: 0, line_total: 0 });
+    start(data);
+    const r = await call('GET', '/api/me/orders');
+    const o = r.body.orders[1];
+    assert.equal(o.items.length, 1);
+    assert.equal(o.items[0].image, '/assets/products/liv.jpg');
+    assert.equal(o.item_count, 1);
+    assert.equal(o.subtotal, 1199);
+    assert.equal(o.delivery.line, '12 Main St');
+    assert.deepEqual(o.tracking, { courier: 'Delhivery', number: 'AWB1' });
+    assert.equal(o.can_cancel, false);
+    assert.doesNotMatch(JSON.stringify(r.body), /SECRET/);
+  });
+  test('a shopper can cancel their own open order with a note', async () => {
+    const data = seed();
+    Object.assign(data.orders[0], { order_status: 'CONFIRMED', notes: 'Coupon: X' });
+    start(data);
+    const path = '/api/me/orders/cancel';
+    assert.equal((await call('POST', path, { body: { order_number: 'R99-1001', note: '' } })).status, 400);
+    assert.equal((await call('POST', path, { body: { order_number: 'R99-2001', note: 'Nope' } })).status, 404);
+    assert.equal((await call('POST', path, { body: { order_number: 'R99-1002', note: 'Too late' } })).status, 409);
+    const r = await call('POST', path, { body: { order_number: 'R99-1001', note: 'Wrong size' } });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.order.order_status, 'CANCELLED');
+    assert.equal(r.body.order.cancellation.note, 'Wrong size');
+    const row = mock.rows('orders').find((o) => o.order_id === 'o-1');
+    assert.equal(row.order_status, 'CANCELLED');
+    assert.match(row.notes, /^Coupon: X\n\[Cancelled by customer \S+\] Wrong size$/);
+    const again = (await call('GET', '/api/me/orders')).body.orders.find((o) => o.order_number === 'R99-1001');
+    assert.equal(again.cancellation.note, 'Wrong size');
+  });
+  test('an order linked only by the profile phone cannot be cancelled', async () => {
+    start({ ...seed(), users: [{ firebase_uid: 'uid-asha', phone: '+919811111111' }], orders: [{ order_id: 'w-1', order_number: 'R99-W1', customer_phone: '+919811111111', shipping_address: 'Elsewhere', order_status: 'CONFIRMED' }], order_items: [] });
+    const o = (await call('GET', '/api/me/orders')).body.orders[0];
+    assert.equal(o.can_cancel, false);
+    assert.equal(o.delivery, undefined);
+    assert.equal((await call('POST', '/api/me/orders/cancel', { body: { order_number: 'R99-W1', note: 'Mine now' } })).status, 403);
+  });
   test('empty for a new shopper, and when EXEQRA has no orders collection', async () => {
     assert.deepEqual((await call('GET', '/api/me/orders', { token: tokens.mint({ sub: 'uid-new' }) })).body, { orders: [] });
     const { orders, order_items, ...rest } = seed();
@@ -1667,5 +1712,15 @@ describe('Admin orders, users, creators, coupons API', () => {
     assert.equal(patched.body.items[0].unit_price, 1199);
     assert.equal(patched.body.order.subtotal, 1199);
     assert.ok(mock.calls.some((c) => c.path.includes(ORDER_ITEMS_COLLECTION) && c.method === 'PATCH'));
+
+    const tracked = await call('PATCH', '/api/admin/orders/' + encodeURIComponent(oid), {
+      token: admin(),
+      body: { notes: 'Keep this note', tracking_courier: 'Delhivery', tracking_number: 'AWB9', tracking_url: 'https://track.example/9' },
+    });
+    assert.equal(tracked.status, 200, JSON.stringify(tracked.body));
+    assert.equal(tracked.body.order.notes, 'Keep this note');
+    assert.equal(tracked.body.order.tracking_number, 'AWB9');
+    const kept = await call('PATCH', '/api/admin/orders/' + encodeURIComponent(oid), { token: admin(), body: { order_status: 'SHIPPED' } });
+    assert.equal(kept.body.order.tracking_courier, 'Delhivery');
   });
 });

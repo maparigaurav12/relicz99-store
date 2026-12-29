@@ -19,6 +19,15 @@ import {
 } from '@/lib/admin-order-pricing';
 import { fetchCoupons, normaliseCode } from '@/lib/coupons';
 import { HttpError, readJSON } from '@/lib/http';
+import {
+  cleanTracking,
+  safeLink,
+  TRACKING_FIELDS,
+  trackingOf,
+  withoutTrackingLines,
+  withTrackingLines,
+  type OrderTracking,
+} from '@/lib/order-extras';
 import type { ExeqraDb } from '@/lib/exeqra-records';
 import type { AuthUser } from '@/lib/auth';
 import {
@@ -72,7 +81,12 @@ async function withMatchdayCoupon(
 }
 
 function normaliseOrderRow(d: Record<string, unknown>) {
+  const tracking = trackingOf(d);
   return {
+    tracking_courier: tracking.courier || '',
+    tracking_number: tracking.number || '',
+    tracking_url: tracking.url || '',
+    tracking_eta: tracking.eta || '',
     order_id: text(d.order_id),
     order_number: text(d.order_number),
     order_status: text(d.order_status) || 'ENQUIRY_SENT',
@@ -94,7 +108,7 @@ function normaliseOrderRow(d: Record<string, unknown>) {
     creator_id: refField(d.creator_id, 'creator_id'),
     firebase_uid: text(d.firebase_uid) || undefined,
     user_id: text(d.user_id) || undefined,
-    notes: text(d.notes),
+    notes: withoutTrackingLines(d.notes),
     enquiry_sent_at: text(d.enquiry_sent_at),
     whatsapp_message: text(d.whatsapp_message),
     source_url: text(d.source_url),
@@ -355,6 +369,31 @@ async function saveOrder(
     notes: pickText('notes'),
     ...(!editing ? { enquiry_sent_at: new Date(now).toISOString() } : {}),
   };
+  const trackingKeys = ['tracking_courier', 'tracking_number', 'tracking_url', 'tracking_eta'];
+  const before = trackingOf(existingData || {});
+  const tracking = trackingKeys.some((k) => bodyHas(body, k))
+    ? {
+        courier: text(body.tracking_courier),
+        number: text(body.tracking_number),
+        url: text(body.tracking_url),
+        eta: text(body.tracking_eta),
+      }
+    : before;
+  if (tracking.url && !safeLink(tracking.url)) {
+    throw new HttpError(400, 'invalid', 'Enter a full tracking link starting with https://.', {
+      tracking_url: 'Invalid link.',
+    });
+  }
+  const clean = cleanTracking(tracking);
+  const inNotes = { ...clean };
+  for (const key of Object.keys(TRACKING_FIELDS) as (keyof OrderTracking)[]) {
+    const field = TRACKING_FIELDS[key].find((f) => existingData && bodyHas(existingData, f));
+    if (!field) continue;
+    orderData[field] = clean[key] || null;
+    delete inNotes[key];
+  }
+  orderData.notes = withTrackingLines(orderData.notes, inNotes);
+
   if (firebase_uid) {
     orderData.firebase_uid = firebase_uid;
     orderData.user_id = user_id || firebase_uid;

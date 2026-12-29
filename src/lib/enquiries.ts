@@ -2,6 +2,7 @@ import { HttpError, createLimiter, originAllowed, readJSON } from '@/lib/http';
 import { createFirebaseVerifier, type AuthUser } from '@/lib/auth';
 import { resolveCoupon } from '@/lib/coupons';
 import type { ExeqraDb } from '@/lib/exeqra-records';
+import { withoutReservedLines } from '@/lib/order-extras';
 import { cleanPhone } from '@/lib/profile';
 
 export const DEFAULT_WORKFLOW_URL = 'https://api.exeqra.com/api/ingest/workflows/wka_ab3b957ff55ad217';
@@ -127,7 +128,7 @@ export function buildEnquiry(body: Record<string, unknown>, now = new Date()) {
       total_amount: round(subtotal - discount_amount + shipping_amount),
       item_count: items.reduce((s, i) => s + i.quantity, 0),
       whatsapp_message: text(body.whatsapp_message, 4000),
-      notes: text(body.notes, 1000),
+      notes: withoutReservedLines(text(body.notes, 1000)),
       source_url,
       items,
     },

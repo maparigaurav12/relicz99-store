@@ -1,6 +1,7 @@
 'use client';
 
 import { MemberSignInPanel } from '@/components/MemberSignInPanel';
+import { MyOrders } from '@/components/MyOrders';
 import { ProductCard } from '@/components/ProductCard';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
@@ -65,8 +66,7 @@ export function AccountDashboard() {
   const [showLoadAgain, setShowLoadAgain] = useState(false);
   const [profile, setProfile] = useState<ProfileData>({});
   const [tab, setTab] = useState<(typeof TABS)[number]>('orders');
-  const [ordersHtml, setOrdersHtml] = useState<React.ReactNode>(null);
-  const [ordersLoading, setOrdersLoading] = useState(false);
+  const [orderCount, setOrderCount] = useState(0);
   const [profileErrors, setProfileErrors] = useState<Record<string, string>>({});
   const [profileSay, setProfileSay] = useState('');
   const [savedSay, setSavedSay] = useState('');
@@ -175,113 +175,6 @@ export function AccountDashboard() {
       setTab(want || 'orders');
     }
   }, [memberState]);
-
-  const loadOrders = useCallback(async () => {
-    if (memberState !== 'in') return;
-    setOrdersLoading(true);
-    try {
-      const data = await authApi('/api/me/orders');
-      const list = (data.orders || []) as {
-        order_number?: string;
-        order_status?: string;
-        placed_at?: string;
-        total_amount?: number;
-        coupon_code?: string;
-        discount_amount?: number;
-        items?: { slug?: string; product_name?: string; size?: string; quantity?: number; line_total?: number }[];
-      }[];
-      if (!list.length) {
-        setOrdersHtml(
-          <div className="hub-empty">
-            <p className="hub-empty-title">No orders yet</p>
-            <p>When you order on WhatsApp and we confirm it, it shows up here with its status.</p>
-            <Link className="btn" href="/jerseys/">
-              Browse jerseys
-            </Link>
-          </div>,
-        );
-      } else {
-        setOrdersHtml(
-          <ul className="orders">
-            {list.map((o) => (
-              <li className="order-card" key={o.order_number}>
-                <div className="order-top">
-                  <div>
-                    <p className="order-label">Order</p>
-                    <h4>{o.order_number}</h4>
-                    {o.placed_at ? <p className="order-date">{dayLabel(o.placed_at)}</p> : null}
-                  </div>
-                  {o.order_status ? (
-                    <span
-                      className={
-                        'order-status' +
-                        (o.order_status === 'DELIVERED' ? ' is-done' : /CANCEL|RETURN|REFUND|FAIL/.test(o.order_status) ? ' is-off' : '')
-                      }
-                    >
-                      {o.order_status.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase())}
-                    </span>
-                  ) : null}
-                </div>
-                {o.coupon_code || o.discount_amount || o.total_amount != null ? (
-                  <div className="order-foot">
-                    {o.coupon_code || (o.discount_amount && o.discount_amount > 0) ? (
-                      <p className="order-coupon">
-                        {o.coupon_code ? (
-                          <>
-                            Coupon <strong>{o.coupon_code}</strong>
-                          </>
-                        ) : (
-                          'Coupon discount'
-                        )}
-                        {o.discount_amount && o.discount_amount > 0 ? (
-                          <>
-                            {o.coupon_code ? ' · ' : ' '}−{money(o.discount_amount)}
-                          </>
-                        ) : null}
-                      </p>
-                    ) : null}
-                    {o.total_amount != null ? (
-                      <p className="order-total">
-                        <span>Total</span> <strong>{money(o.total_amount)}</strong>
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                <div className="order-do">
-                  <a
-                    className="link"
-                    target="_blank"
-                    rel="noopener"
-                    href={waLink(storeConfig.whatsappNumber, 'Hi! I need help with my order ' + o.order_number + '.')}
-                  >
-                    Need help on WhatsApp
-                  </a>
-                </div>
-              </li>
-            ))}
-          </ul>,
-        );
-      }
-    } catch (e) {
-      setOrdersHtml(
-        <div className="hub-empty is-error">
-          <p className="hub-empty-title">Your orders couldn’t load</p>
-          <p className="error" role="alert">
-            {authProblem(e as { code?: string; message?: string })}
-          </p>
-          <button type="button" className="btn btn-line" onClick={() => void loadOrders()}>
-            Try again
-          </button>
-        </div>,
-      );
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [memberState]);
-
-  useEffect(() => {
-    if (memberState === 'in' && tab === 'orders') void loadOrders();
-  }, [memberState, tab, loadOrders]);
 
   const displayName = profile.full_name || user?.displayName || '';
   const hello = displayName ? 'Hi, ' + displayName.split(/\s+/)[0] : 'Your account';
@@ -412,8 +305,8 @@ export function AccountDashboard() {
                 <span className="hub-pill" data-pill-credit hidden={!walletView.live || !walletView.sum}>
                   {walletView.sum} store credit
                 </span>
-                <span className="hub-pill" data-pill-orders hidden>
-                  {/* filled when orders load */}
+                <span className="hub-pill" data-pill-orders hidden={!orderCount}>
+                  {orderCount} {orderCount === 1 ? 'order' : 'orders'}
                 </span>
               </p>
             </div>
@@ -433,6 +326,7 @@ export function AccountDashboard() {
                     e.preventDefault();
                     setTab(id);
                     history.replaceState(null, '', '#' + id);
+                    dispatchEvent(new Event('account-tab'));
                   }
                 }}
               >
@@ -446,13 +340,7 @@ export function AccountDashboard() {
               <p>Orders linked to your account, newest first.</p>
             </div>
             <div data-my-orders>
-              {ordersLoading ? (
-                <div className="hub-empty is-loading" role="status">
-                  <p>Loading your orders…</p>
-                </div>
-              ) : (
-                ordersHtml
-              )}
+              {memberState === 'in' ? <MyOrders key={user?.uid} onCount={setOrderCount} /> : null}
             </div>
           </div>
           <div className="hub-panel" data-panel="profile" id="profile" hidden={memberState === 'in' && tab !== 'profile'}>
