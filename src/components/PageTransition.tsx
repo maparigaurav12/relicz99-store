@@ -12,7 +12,6 @@ const SKELETON_WAIT_MS = 180;
 const CLOSING_DIALOGS = '#cart,#wishlist,#quick,#guest-details,#write-review';
 const INCOMING_Y = 28;
 const OUTGOING_Y = -28;
-const INCOMING_SCALE = 0.988;
 
 const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -118,21 +117,15 @@ function buildSnapshot(): HTMLElement {
   const veil = document.createElement('div');
   veil.className = 'page-snapshot-veil';
 
+  const hairline = document.createElement('div');
+  hairline.className = 'page-snapshot-hairline';
+  hairline.setAttribute('aria-hidden', 'true');
+
   layer.style.background = snapshotBackground();
-  layer.append(inner, veil);
+  layer.append(inner, veil, hairline);
   layer.setAttribute('aria-hidden', 'true');
   layer.setAttribute('inert', '');
   return layer;
-}
-
-function buildHairlineWrap(): { wrap: HTMLElement; line: HTMLElement } {
-  const wrap = document.createElement('div');
-  wrap.className = 'page-snapshot-hairline-wrap';
-  wrap.setAttribute('aria-hidden', 'true');
-  const line = document.createElement('div');
-  line.className = 'page-snapshot-hairline';
-  wrap.appendChild(line);
-  return { wrap, line };
 }
 
 function raf2(): Promise<void> {
@@ -178,7 +171,6 @@ export function PageTransition() {
     let pending = '';
     let pushed = false;
     let snapshot: HTMLElement | null = null;
-    let hairlineWrap: HTMLElement | null = null;
     let frozenY = 0;
     let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
     let finishTimer: ReturnType<typeof setTimeout> | undefined;
@@ -190,8 +182,6 @@ export function PageTransition() {
     };
 
     const dropSnapshot = () => {
-      hairlineWrap?.remove();
-      hairlineWrap = null;
       snapshot?.remove();
       snapshot = null;
     };
@@ -266,25 +256,21 @@ export function PageTransition() {
         const snap = snapshot;
         const inner = snap?.querySelector<HTMLElement>('.page-snapshot-inner');
         const veil = snap?.querySelector<HTMLElement>('.page-snapshot-veil');
-        const hairWrap = hairlineWrap;
-        const hairline = hairWrap?.querySelector<HTMLElement>('.page-snapshot-hairline');
+        const hairline = snap?.querySelector<HTMLElement>('.page-snapshot-hairline');
 
         thawScroll(0);
 
         stopAnims();
         main.classList.add('is-transitioning', 'is-entering');
         main.style.willChange = 'transform, opacity';
-        main.style.transform = `translate3d(0,${INCOMING_Y}px,0) scale(${INCOMING_SCALE})`;
+        main.style.transform = `translate3d(0,${INCOMING_Y}px,0)`;
         main.style.opacity = '0.88';
 
         const incoming = play(
           main,
           [
-            {
-              transform: `translate3d(0,${INCOMING_Y}px,0) scale(${INCOMING_SCALE})`,
-              opacity: 0.88,
-            },
-            { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 },
+            { transform: `translate3d(0,${INCOMING_Y}px,0)`, opacity: 0.88 },
+            { transform: 'translate3d(0,0,0)', opacity: 1 },
           ],
           { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
         );
@@ -293,13 +279,13 @@ export function PageTransition() {
 
         if (main && leaving) main.style.visibility = 'visible';
 
-        if (hadSnapshot && snap && inner && veil && hairWrap && hairline) {
+        if (hadSnapshot && snap && inner && veil && hairline) {
           const scrollShift = frozenY ? `translate3d(0,${-frozenY}px,0)` : 'translate3d(0,0,0)';
-          snap.style.clipPath = 'inset(0 0 0% 0)';
+          snap.style.setProperty('--curtain-p', '0');
 
           const outgoing = play(
             snap,
-            [{ clipPath: 'inset(0 0 0% 0)' }, { clipPath: 'inset(0 0 100% 0)' }],
+            [{ '--curtain-p': 0 }, { '--curtain-p': 1 }],
             { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
           );
           const drift = play(
@@ -312,11 +298,6 @@ export function PageTransition() {
             easing: EASE,
             fill: 'forwards',
           });
-          const hairRide = play(
-            hairWrap,
-            [{ transform: 'translate3d(0,0%,0)' }, { transform: 'translate3d(0,-100%,0)' }],
-            { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
-          );
           const hair = play(
             hairline,
             [
@@ -327,7 +308,7 @@ export function PageTransition() {
             ],
             { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
           );
-          waits.push(outgoing.finished, drift.finished, veilAnim.finished, hairRide.finished, hair.finished);
+          waits.push(outgoing.finished, drift.finished, veilAnim.finished, hair.finished);
         }
 
         finishTimer = setTimeout(settle, DURATION_MS + 80);
@@ -365,10 +346,7 @@ export function PageTransition() {
         capturedY = freezeScroll();
         frozenY = capturedY;
         if (main) main.style.visibility = 'hidden';
-        const { wrap } = buildHairlineWrap();
-        hairlineWrap = wrap;
         mount.appendChild(snapshot);
-        mount.appendChild(hairlineWrap);
       } catch {
         leaving = false;
         if (capturedY) thawScroll(capturedY);

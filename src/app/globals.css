@@ -95,13 +95,13 @@ p,dd{text-wrap:pretty}
 .menu-help .badge{margin-left:var(--s3)}
 
 /* Page transitions: outgoing snapshot curtain — header stays fixed above */
+@property --curtain-p{syntax:"<number>";inherits:true;initial-value:0}
 .page-transition{position:fixed;inset:var(--bar) 0 0;z-index:18;pointer-events:none;overflow:hidden}
 .page-transition.is-active{pointer-events:auto}
-.page-snapshot{position:absolute;inset:0;overflow:hidden;pointer-events:none;will-change:clip-path,transform}
+.page-snapshot{--curtain-p:0;position:absolute;inset:0;overflow:hidden;pointer-events:none;clip-path:inset(0 0 calc(var(--curtain-p)*100%) 0);will-change:clip-path,--curtain-p}
 .page-snapshot-inner{min-height:100%;will-change:transform}
 .page-snapshot-veil{position:absolute;inset:0;background:var(--ink);opacity:0;pointer-events:none}
-.page-snapshot-hairline-wrap{position:absolute;inset:0;pointer-events:none;will-change:transform}
-.page-snapshot-hairline{position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--gold);opacity:0;pointer-events:none;box-shadow:0 0 12px color-mix(in srgb,var(--gold) 45%,transparent)}
+.page-snapshot-hairline{position:absolute;left:0;right:0;top:calc((1 - var(--curtain-p))*100%);height:1px;transform:translateY(-1px);background:var(--gold);opacity:0;pointer-events:none;box-shadow:0 0 12px color-mix(in srgb,var(--gold) 45%,transparent)}
 body.page-leaving .top-nav a:not([aria-current])::after{transform:scaleX(0)}
 #main.is-entering :is(.skel-photo,.skel-line,.skel-tab,.skel-shape,.skel-heading,.skel-count,.md-skel){animation:none;background-image:none;opacity:.82;transition:opacity .45s ease}
 
