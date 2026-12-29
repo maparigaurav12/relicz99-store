@@ -30,7 +30,9 @@ function stickyBlock(el: HTMLElement) {
 }
 
 function motionMode(el: HTMLElement): MotionMode {
-  return stickyBlock(el) ? 'fade' : 'lift';
+  if (stickyBlock(el)) return 'fade';
+  if (el.matches('.hero h1')) return 'fade';
+  return 'lift';
 }
 
 /** Lift motion applies to editorial headings, not full-bleed bands under the sticky header. */
@@ -46,15 +48,14 @@ function motionHead(shell: HTMLElement): HTMLElement {
   }
   if (shell.classList.contains('stage')) {
     const gallery = shell.querySelector<HTMLElement>('.gallery');
-    if (gallery) {
-      return gallery.querySelector<HTMLElement>('img') ?? gallery;
-    }
+    if (gallery) return gallery;
   }
   if (shell.classList.contains('buy')) {
-    return shell.querySelector<HTMLElement>('h1') ?? shell;
+    return shell;
   }
   if (shell.classList.contains('facts')) {
-    return shell.querySelector<HTMLElement>('h2') ?? shell;
+    const h2 = shell.querySelector<HTMLElement>('h2');
+    if (h2?.parentElement instanceof HTMLElement) return h2.parentElement;
   }
   return shell;
 }
