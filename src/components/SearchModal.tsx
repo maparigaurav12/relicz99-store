@@ -7,6 +7,7 @@ import { useUI } from '@/components/providers/UIProvider';
 import * as analytics from '@/lib/analytics';
 import { money, priceOf } from '@/lib/format';
 import { queryListing } from '@/lib/exeqra-public';
+import { transitionTo } from '@/lib/page-transition';
 import type { CatalogProduct } from '@/lib/types/product';
 import { requestLabel, requestWaHref } from '@/lib/whatsapp';
 import Link from 'next/link';
@@ -157,7 +158,7 @@ export function SearchModal() {
         onSubmit={(e) => {
           e.preventDefault();
           analytics.search(q);
-          router.push('/jerseys/?q=' + encodeURIComponent(trimmed));
+          transitionTo('/jerseys/?q=' + encodeURIComponent(trimmed), router.push);
           ui.closeModal();
         }}
       >

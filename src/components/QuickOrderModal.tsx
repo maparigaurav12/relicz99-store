@@ -48,7 +48,7 @@ export function QuickOrderModal() {
           </p>
           {product.version ? <p className="card-version">{product.version}</p> : null}
           <ProductOrderForm key={product.id} product={product} idPrefix="k" />
-          <Link className="question" href={product.path}>
+          <Link className="question" href={'/' + product.path.replace(/^\//, '')}>
             See full details
           </Link>
         </div>

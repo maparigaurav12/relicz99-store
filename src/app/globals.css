@@ -94,6 +94,12 @@ p,dd{text-wrap:pretty}
 .top .badge{position:absolute;right:0;top:4px;min-width:17px;height:17px}
 .menu-help .badge{margin-left:var(--s3)}
 
+/* Page transitions: the page dissolves through ink while a gold rule traces beneath the header */
+.page-veil{position:fixed;inset:var(--bar) 0 0;z-index:19;background:var(--ink);opacity:0;visibility:hidden;pointer-events:none}
+.page-veil.is-on{visibility:visible}
+.page-veil.is-leaving{pointer-events:auto}
+.page-rule{position:fixed;left:0;right:0;top:var(--bar);z-index:21;height:2px;background:var(--gold);transform:scaleX(0);transform-origin:left;pointer-events:none}
+
 /* Hero: the headline stands behind the line-up */
 .hero{position:relative;overflow:hidden;background:var(--ink);color:var(--ivory);padding:var(--s4) var(--edge) var(--s6)}
 .hero h1{font-size:12.6vw;font-weight:900;line-height:.86;white-space:nowrap;margin-left:-.02em}

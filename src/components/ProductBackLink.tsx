@@ -22,6 +22,7 @@ export function ProductBackLink(_props: { fallbackHref: string }) {
   return (
     <Link
       className="back"
+      data-transition="skip"
       href={href}
       onClick={(e) => {
         if (history.length > 1 && !e.metaKey && !e.ctrlKey) {
