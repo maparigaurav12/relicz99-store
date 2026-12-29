@@ -2,6 +2,7 @@ import { HttpError, createLimiter, originAllowed, readJSON } from '@/lib/http';
 import { createFirebaseVerifier, type AuthUser } from '@/lib/auth';
 import { resolveCoupon } from '@/lib/coupons';
 import type { ExeqraDb } from '@/lib/exeqra-records';
+import { cleanPhone } from '@/lib/profile';
 
 export const DEFAULT_WORKFLOW_URL = 'https://api.exeqra.com/api/ingest/workflows/wka_ab3b957ff55ad217';
 const MAX_ITEMS = 20;
@@ -167,6 +168,53 @@ async function verifiedAuth(
 }
 
 const OPTIONAL_CUSTOMER = ['customer_name', 'customer_phone', 'customer_email', 'pincode'] as const;
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
+const recentGuestOrders = new Map<string, { order_number: string; until: number }>();
+
+function guestMeta(body: Record<string, unknown>, data: Record<string, unknown>) {
+  const session = text(body.guest_session_id, 64);
+  if (session && SESSION_ID.test(session)) data.guest_session_id = session;
+  const device = text(body.device_type, 20).toLowerCase();
+  if (device === 'mobile' || device === 'desktop' || device === 'unknown') data.device_type = device;
+  let referrer = text(body.referrer, 500);
+  if (referrer && !/^https?:\/\/[^\s]+$/i.test(referrer)) referrer = '';
+  if (referrer) data.referrer = referrer;
+}
+
+function applyGuestCustomerFields(body: Record<string, unknown>, data: Record<string, unknown>) {
+  delete data.firebase_uid;
+  const flagged = body.customer_details_captured === true || body.customer_details_captured === false;
+  const captured = body.customer_details_captured === true;
+  if (flagged) data.customer_details_captured = captured;
+  if (flagged || body.guest_session_id || body.device_type || body.referrer) guestMeta(body, data);
+
+  if (!captured) {
+    if (flagged) {
+      delete data.customer_phone;
+      delete data.customer_email;
+      delete data.customer_name;
+    }
+    return;
+  }
+
+  const name = text(body.customer_name, 120);
+  const phoneRaw = text(body.customer_phone, 32);
+  const email = text(body.customer_email, 200);
+  const fields: Record<string, string> = {};
+  if (!name) fields.customer_name = 'Enter your full name.';
+  const phone = phoneRaw ? cleanPhone(phoneRaw.startsWith('+') ? phoneRaw : '+91' + phoneRaw.replace(/^0+/, '')) || cleanPhone(phoneRaw) : null;
+  if (!phoneRaw) fields.customer_phone = 'Enter your WhatsApp number.';
+  else if (!phone) fields.customer_phone = 'Enter a 10-digit mobile number, or start with + and the country code.';
+  if (email && !EMAIL.test(email)) fields.customer_email = 'Enter a valid email address, or leave this blank.';
+  if (Object.keys(fields).length) {
+    throw new HttpError(400, 'invalid', 'Check the marked fields.', fields);
+  }
+  data.customer_name = name;
+  data.customer_phone = phone;
+  if (email) data.customer_email = email.toLowerCase();
+  else delete data.customer_email;
+}
 
 function omitEmptyOptionalCustomer(data: Record<string, unknown>) {
   for (const k of OPTIONAL_CUSTOMER) {
@@ -287,6 +335,8 @@ export async function recordEnquiry(
         }
       }
       applyLoggedInCustomerFields(body, d, auth, user);
+    } else {
+      applyGuestCustomerFields(body, d);
     }
     omitEmptyOptionalCustomer(d);
     const coupon = await resolveCoupon(body, {
@@ -320,6 +370,17 @@ export async function recordEnquiry(
     }
     limit((request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'visitor');
 
+    const suppliedOrderId = text(body.order_id, 65);
+    if (suppliedOrderId) {
+      const cached = recentGuestOrders.get(suppliedOrderId);
+      if (cached && cached.until > Date.now()) {
+        return Response.json(
+          { ok: true, order_id: suppliedOrderId, order_number: cached.order_number },
+          { status: 200, headers },
+        );
+      }
+    }
+
     let res: Response;
     try {
       res = await fetchImpl(url, {
@@ -345,6 +406,12 @@ export async function recordEnquiry(
           (res.status === 401 || res.status === 403 ? ': check EXEQRA_ORDER_INGEST_TOKEN' : ''),
       );
       throw new HttpError(502, 'unavailable', 'The enquiry couldn’t be recorded.');
+    }
+    if (suppliedOrderId) {
+      recentGuestOrders.set(suppliedOrderId, {
+        order_number: enquiry.data.order_number,
+        until: Date.now() + 120_000,
+      });
     }
     return Response.json(
       { ok: true, order_id: enquiry.data.order_id, order_number: enquiry.data.order_number },

@@ -4,9 +4,9 @@ import { IconArrow, IconHeart } from '@/components/icons';
 import { ProductPhoto } from '@/components/ProductPhoto';
 import { Price, ProductFlag } from '@/components/Price';
 import { useCart } from '@/components/providers/CartProvider';
+import { useGuestCheckout } from '@/components/providers/GuestCheckoutProvider';
 import { useQuickOrder } from '@/components/providers/QuickOrderProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
-import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { money } from '@/lib/format';
 import { storeConfig } from '@/lib/store-config';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -48,6 +48,7 @@ export function ProductCard({
 }) {
   const wishlist = useWishlist();
   const quick = useQuickOrder();
+  const checkout = useGuestCheckout();
   const saved = wishlist.has(product.id);
   const linked = product.hasPage !== false && !extra;
   const [busy, setBusy] = useState(false);
@@ -126,9 +127,9 @@ export function ProductCard({
             target="_blank"
             rel="noopener noreferrer"
             href={cardInterestWa(product)}
-            onClick={() => {
+            onClick={(e) => {
               if (product.soldOut) return;
-              void recordWhatsAppEnquiry({
+              const enquiry = {
                 lines: [{ product, size: '', quantity: 1 }],
                 whatsappMessage:
                   "Hi! I'm interested in ordering:\n\nProduct: " +
@@ -137,6 +138,10 @@ export function ProductCard({
                   money(product.price ?? 0) +
                   '\nSize: ',
                 sourceUrl: product.url,
+              };
+              checkout.startOrder(e, {
+                href: cardInterestWa(product),
+                enquiry,
               });
             }}
           >

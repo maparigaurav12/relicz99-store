@@ -3,6 +3,7 @@
 import { AttributionCapture } from '@/components/AttributionCapture';
 import { CartDrawer } from '@/components/CartDrawer';
 import { CouponModal } from '@/components/CouponModal';
+import { GuestDetailsModal } from '@/components/GuestDetailsModal';
 import { QuickOrderModal } from '@/components/QuickOrderModal';
 import { Footer } from '@/components/Footer';
 import { Header } from '@/components/Header';
@@ -31,6 +32,7 @@ export function ShopChrome({ children }: { children: ReactNode }) {
       <PlayerVersionModal />
       <CouponModal />
       <QuickOrderModal />
+      <GuestDetailsModal />
     </>
   );
 }

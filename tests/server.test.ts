@@ -709,6 +709,95 @@ describe('WhatsApp enquiry', () => {
       assert.deepEqual([afterFail.customer_name, afterFail.customer_email], ['After Fail', 'fail@token.example']);
     } finally { globalThis.fetch = real; }
   });
+  test('guest capture stores verified-format contact details, skip stores none, and browser identity fields are ignored', async () => {
+    const url = await startIngest();
+    start(seed(), { EXEQRA_ORDER_INGEST_TOKEN: INGEST, EXEQRA_WHATSAPP_WORKFLOW_URL: url });
+    const items = enquiry().items;
+    let guestVisitor = 0;
+    const send = async (body) => {
+      const res = await app(new Request('https://api.test/api/whatsapp-enquiry', { method: 'POST', headers: { origin: SITE, 'content-type': 'application/json', 'x-forwarded-for': '10.8.0.' + (++guestVisitor) }, body: JSON.stringify({ currency: 'INR', items, whatsapp_message: enquiry().whatsapp_message, source_url: enquiry().source_url, ...body }) }));
+      return { status: res.status, body: await res.json() };
+    };
+
+    const captured = await send({
+      customer_details_captured: true,
+      customer_name: 'Asha Guest',
+      customer_phone: '98765 43210',
+      customer_email: 'Asha@Example.com',
+      guest_session_id: 'GS-ABCDEFGHJKLM',
+      device_type: 'mobile',
+      referrer: 'https://instagram.com/relicz99',
+      customer_type: 'LOGGED_IN',
+      customer_id: 'uid-ravi',
+      firebase_uid: 'uid-ravi',
+    });
+    assert.equal(captured.status, 200, JSON.stringify(captured.body));
+    const saved = ingest.at(-1).body.data;
+    assert.equal(saved.customer_name, 'Asha Guest');
+    assert.equal(saved.customer_phone, '+919876543210');
+    assert.equal(saved.customer_email, 'asha@example.com');
+    assert.equal(saved.customer_details_captured, true);
+    assert.equal(saved.guest_session_id, 'GS-ABCDEFGHJKLM');
+    assert.equal(saved.device_type, 'mobile');
+    assert.equal(saved.referrer, 'https://instagram.com/relicz99');
+    assert.equal('firebase_uid' in saved, false);
+    assert.equal('customer_id' in saved, false);
+    assert.equal('customer_type' in saved, false);
+
+    const noEmail = await send({
+      customer_details_captured: true,
+      customer_name: 'Asha Guest',
+      customer_phone: '+91 98765 43210',
+      guest_session_id: 'GS-ABCDEFGHJKLM',
+    });
+    assert.equal(noEmail.status, 200);
+    assert.equal(ingest.at(-1).body.data.customer_phone, '+919876543210');
+    assert.equal('customer_email' in ingest.at(-1).body.data, false);
+
+    const skipped = await send({
+      customer_details_captured: false,
+      customer_name: 'Should Not Save',
+      customer_phone: '+919876543210',
+      customer_email: 'skip@example.com',
+      guest_session_id: 'GS-ABCDEFGHJKLM',
+    });
+    assert.equal(skipped.status, 200);
+    const guestSkip = ingest.at(-1).body.data;
+    assert.equal(guestSkip.customer_details_captured, false);
+    assert.equal(guestSkip.guest_session_id, 'GS-ABCDEFGHJKLM');
+    assert.equal('customer_name' in guestSkip, false);
+    assert.equal('customer_phone' in guestSkip, false);
+    assert.equal('customer_email' in guestSkip, false);
+    assert.equal('firebase_uid' in guestSkip, false);
+
+    const badPhone = await send({ customer_details_captured: true, customer_name: 'Asha Guest', customer_phone: '12345' });
+    assert.equal(badPhone.status, 400);
+    assert.equal(badPhone.body.error.fields.customer_phone.includes('mobile'), true);
+    const badEmail = await send({ customer_details_captured: true, customer_name: 'Asha Guest', customer_phone: '9876543210', customer_email: 'not-an-email' });
+    assert.equal(badEmail.status, 400);
+    const missingName = await send({ customer_details_captured: true, customer_phone: '9876543210' });
+    assert.equal(missingName.status, 400);
+    assert.equal(ingest.length, 3);
+
+    const first = await send({
+      order_id: 'ORD-20261229-GUEST1',
+      order_number: 'R99-GUEST1',
+      customer_details_captured: true,
+      customer_name: 'Asha Guest',
+      customer_phone: '9876543210',
+    });
+    assert.equal(first.status, 200);
+    const again = await send({
+      order_id: 'ORD-20261229-GUEST1',
+      order_number: 'R99-GUEST1',
+      customer_details_captured: true,
+      customer_name: 'Asha Guest',
+      customer_phone: '9876543210',
+    });
+    assert.equal(again.status, 200);
+    assert.equal(again.body.order_id, 'ORD-20261229-GUEST1');
+    assert.equal(ingest.length, 4);
+  });
   test('EXEQRA_ORDER_INGESTION_TOKEN and EXEQRA_ORDER_INGESTION_URL are accepted as names too', async () => {
     const url = await startIngest();
     start(seed(), { EXEQRA_ORDER_INGESTION_TOKEN: INGEST, EXEQRA_ORDER_INGESTION_URL: url });

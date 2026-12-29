@@ -49,7 +49,7 @@ export function ProductStickyBar({
         className="btn btn-gold"
         onClick={() => document.getElementById(orderButtonId)?.click()}
       >
-        Order now
+        Order Now on WhatsApp
       </button>
     </div>
   );

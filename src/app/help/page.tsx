@@ -12,7 +12,7 @@ const faqLd = {
       name: 'How do I order?',
       acceptedAnswer: {
         '@type': 'Answer',
-        text: 'Open a jersey, pick your size and quantity, then press Order now. WhatsApp opens with your order typed out. Send the message and we reply there.',
+        text: 'Open a jersey, pick your size and quantity, then press Order now. If you’re not signed in, you can share your name and WhatsApp number or continue as a guest. WhatsApp opens with your order typed out. Send the message and we reply there.',
       },
     },
     {
@@ -166,8 +166,9 @@ export default function HelpPage() {
           <div>
             <h3>How do I order?</h3>
             <p>
-              Open a jersey, pick your size and quantity, then press Order now. WhatsApp opens with your order typed out.
-              Send the message and we reply there.
+              Open a jersey, pick your size and quantity, then press Order now. If you’re not signed in, you can share
+              your name and WhatsApp number or continue as a guest. WhatsApp opens with your order typed out. Send the
+              message and we reply there.
             </p>
             <h3>Can I order more than one jersey?</h3>
             <p>Yes. Press Add to bag on each one, then open your bag and send everything in one WhatsApp message.</p>
@@ -282,9 +283,11 @@ export default function HelpPage() {
               message you send. You can remove it in your bag.
             </p>
             <p>
-              If you add your name, PIN code, number or email to a message, they go only into the WhatsApp message you
-              choose to send. The website doesn’t store them. WhatsApp and Instagram handle your messages under their own
-              privacy policies.
+              If you share your name, WhatsApp number or email before opening WhatsApp, we store those details with the
+              enquiry so we can help with your order. They are unverified until you message us. If you continue as a
+              guest, we keep only an anonymous browser session for that enquiry. If you add your name or PIN code to a
+              WhatsApp message, they also go into the message you choose to send. WhatsApp and Instagram handle your
+              messages under their own privacy policies.
             </p>
             <p>The site is hosted on Vercel, which logs visitors’ IP addresses for security.</p>
           </div>

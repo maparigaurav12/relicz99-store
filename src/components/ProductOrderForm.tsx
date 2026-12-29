@@ -3,6 +3,7 @@
 import { IconHeart } from '@/components/icons';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
+import { useGuestCheckout } from '@/components/providers/GuestCheckoutProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import { useWishlist } from '@/components/providers/WishlistProvider';
 import * as analytics from '@/lib/analytics';
@@ -10,7 +11,6 @@ import { useReferralCode } from '@/hooks/useReferralCode';
 import { dealFor } from '@/lib/coupons-client';
 import { money, priceOf } from '@/lib/format';
 import { addedToBagMessage, readOrderFields } from '@/lib/order-form-state';
-import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { questionMessage, orderMessage, waLink } from '@/lib/whatsapp';
 import { storeConfig } from '@/lib/store-config';
 import type { CatalogProduct } from '@/lib/types/product';
@@ -33,6 +33,7 @@ export function ProductOrderForm({
   const wishlist = useWishlist();
   const ui = useUI();
   const { signedIn, uid } = useAuth();
+  const checkout = useGuestCheckout();
   const referral = useReferralCode();
   const uidField = idPrefix + '-qty';
   const sizes = product.sizes || storeConfig.sizes;
@@ -230,26 +231,34 @@ export function ProductOrderForm({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => {
-            if (!validate(['size', 'quantity', 'pincode'])) e.preventDefault();
-            else {
-              analytics.checkoutEnquiry({
-                source: 'product',
-                lines: [{ product, size, quantity: qty, price: priceOf(product, size) }],
-                deal,
-              });
-              void recordWhatsAppEnquiry({
-                lines: [{ product, size, quantity: qty }],
-                whatsappMessage: orderMessage({ product, size, quantity: qty, name, pincode: pin, deal }),
-                customerName: name,
-                pincode: pin,
-                couponCodes: deal.codes,
-                notes: deal.referral ? 'Referral Code: ' + deal.referral : '',
-                sourceUrl: product.url,
-              });
+            if (!validate(['size', 'quantity', 'pincode'])) {
+              e.preventDefault();
+              return;
             }
+            const lines = [{ product, size, quantity: qty, price: priceOf(product, size) }];
+            const enquiry = {
+              lines: [{ product, size, quantity: qty }],
+              whatsappMessage: orderMessage({ product, size, quantity: qty, name, pincode: pin, deal }),
+              customerName: name,
+              pincode: pin,
+              couponCodes: deal.codes,
+              notes: deal.referral ? 'Referral Code: ' + deal.referral : '',
+              sourceUrl: product.url,
+            };
+            if (signedIn) {
+              analytics.checkoutEnquiry({ source: 'product', lines, deal });
+            }
+            checkout.startOrder(e, {
+              href: waOrder,
+              enquiry,
+              prefillName: name,
+              onOpened: () => {
+                if (!signedIn) analytics.checkoutEnquiry({ source: 'product', lines, deal });
+              },
+            });
           }}
         >
-          Order now on WhatsApp
+          Order Now on WhatsApp
         </a>
       </div>
       <div className="bag-row">

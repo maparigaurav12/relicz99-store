@@ -4,10 +4,10 @@ import { ProductPhoto } from '@/components/ProductPhoto';
 import { IconClose } from '@/components/icons';
 import { useAuth } from '@/components/providers/AuthProvider';
 import { useCart } from '@/components/providers/CartProvider';
+import { useGuestCheckout } from '@/components/providers/GuestCheckoutProvider';
 import { useUI } from '@/components/providers/UIProvider';
 import * as analytics from '@/lib/analytics';
 import { money, priceOf } from '@/lib/format';
-import { recordWhatsAppEnquiry } from '@/lib/enquiry-client';
 import { bagMessage, waLink } from '@/lib/whatsapp';
 import { storeConfig } from '@/lib/store-config';
 import Link from 'next/link';
@@ -17,6 +17,7 @@ export function CartDrawer() {
   const ui = useUI();
   const cart = useCart();
   const { signedIn, config } = useAuth();
+  const checkout = useGuestCheckout();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
@@ -240,19 +241,14 @@ export function CartDrawer() {
             target="_blank"
             rel="noopener noreferrer"
             href={orderHref}
-            onClick={() => {
+            onClick={(e) => {
               const lines = live.map(({ line, product }) => ({
                 product,
                 size: line.size,
                 quantity: line.quantity,
                 price: priceOf(product, line.size),
               }));
-              analytics.checkoutEnquiry({
-                lines,
-                deal,
-                source: 'bag',
-              });
-              void recordWhatsAppEnquiry({
+              const enquiry = {
                 lines: live.map(({ line, product }) => ({ product, size: line.size, quantity: line.quantity })),
                 whatsappMessage: bagMessage({
                   lines: live.map(({ line, product }) => ({ product, size: line.size, quantity: line.quantity })),
@@ -260,8 +256,29 @@ export function CartDrawer() {
                 }),
                 couponCodes: deal.codes,
                 notes: deal.referral ? 'Referral Code: ' + deal.referral : '',
+              };
+              if (signedIn) {
+                analytics.checkoutEnquiry({
+                  lines,
+                  deal,
+                  source: 'bag',
+                });
+              }
+              checkout.startOrder(e, {
+                href: orderHref,
+                enquiry,
+                onOpened: () => {
+                  if (!signedIn) {
+                    analytics.checkoutEnquiry({
+                      lines,
+                      deal,
+                      source: 'bag',
+                    });
+                  }
+                  setSent(true);
+                },
               });
-              setSent(true);
+              if (signedIn) setSent(true);
             }}
           >
             Order bag on WhatsApp
