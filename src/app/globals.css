@@ -94,10 +94,14 @@ p,dd{text-wrap:pretty}
 .top .badge{position:absolute;right:0;top:4px;min-width:17px;height:17px}
 .menu-help .badge{margin-left:var(--s3)}
 
-/* Page transitions: main content crossfade — header stays fixed, no ink overlays */
-.page-transition{pointer-events:none}
-.page-guard{position:fixed;inset:var(--bar) 0 0;z-index:18;pointer-events:none}
-.page-guard.is-guard{pointer-events:auto}
+/* Page transitions: outgoing snapshot curtain — header stays fixed above */
+.page-transition{position:fixed;inset:var(--bar) 0 0;z-index:18;pointer-events:none;overflow:hidden}
+.page-transition.is-active{pointer-events:auto}
+.page-snapshot{position:absolute;inset:0;overflow:hidden;pointer-events:none;will-change:clip-path,transform}
+.page-snapshot-inner{min-height:100%;will-change:transform}
+.page-snapshot-veil{position:absolute;inset:0;background:var(--ink);opacity:0;pointer-events:none}
+.page-snapshot-hairline-wrap{position:absolute;inset:0;pointer-events:none;will-change:transform}
+.page-snapshot-hairline{position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--gold);opacity:0;pointer-events:none;box-shadow:0 0 12px color-mix(in srgb,var(--gold) 45%,transparent)}
 body.page-leaving .top-nav a:not([aria-current])::after{transform:scaleX(0)}
 #main.is-entering :is(.skel-photo,.skel-line,.skel-tab,.skel-shape,.skel-heading,.skel-count,.md-skel){animation:none;background-image:none;opacity:.82;transition:opacity .45s ease}
 

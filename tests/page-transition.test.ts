@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { pageKey, registerPageTransition, transitionTarget, transitionTo } from '@/lib/page-transition';
+import {
+  jerseysListingWarmPath,
+  pageKey,
+  registerPageTransition,
+  transitionTarget,
+  transitionTo,
+} from '@/lib/page-transition';
 
 const here = 'https://relicz99.com/jerseys/';
 
@@ -25,6 +31,13 @@ test('page transitions apply only when moving to another storefront page', () =>
   assert.equal(transitionTarget('mailto:shop@example.com', here), null);
   assert.equal(transitionTarget('/admin/', here), null);
   assert.equal(transitionTarget('/assets/share.jpg', here), null);
+});
+
+test('jerseysListingWarmPath matches the catalog listing route only', () => {
+  assert.equal(jerseysListingWarmPath('/jerseys'), true);
+  assert.equal(jerseysListingWarmPath('/jerseys/'), true);
+  assert.equal(jerseysListingWarmPath('/football'), false);
+  assert.equal(jerseysListingWarmPath('/jerseys/foo'), false);
 });
 
 test('transitionTo falls back to a plain push when no transition runs', () => {

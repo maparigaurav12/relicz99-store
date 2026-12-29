@@ -1,23 +1,18 @@
 'use client';
 
-import { pageKey, registerPageTransition, transitionTarget } from '@/lib/page-transition';
+import { listingContext, queryListing } from '@/lib/exeqra-public';
+import { jerseysListingWarmPath, pageKey, registerPageTransition, transitionTarget } from '@/lib/page-transition';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
-const LEAVE_EASE = 'cubic-bezier(.45,0,.75,.35)';
-const ENTER_EASE = 'cubic-bezier(.16,.84,.24,1)';
-const LEAVE_MS = 180;
-const RESTORE_MS = 150;
-const PUSH_MS = 70;
-const ENTER_HEAD_MS = 220;
-const ENTER_TAIL_MS = 240;
-const ENTER_TAIL_DELAY = 52;
-const LEAVE_LIFT_PX = 20;
-const LEAVE_MIN_OPACITY = 0.58;
+const EASE = 'cubic-bezier(0.76, 0, 0.24, 1)';
+const DURATION_MS = 610;
 const GIVE_UP_MS = 8000;
+const SKELETON_WAIT_MS = 180;
 const CLOSING_DIALOGS = '#cart,#wishlist,#quick,#guest-details,#write-review';
-
-type MotionMode = 'lift' | 'fade';
+const INCOMING_Y = 28;
+const OUTGOING_Y = -28;
+const INCOMING_SCALE = 0.988;
 
 const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -25,130 +20,143 @@ function mainEl() {
   return document.getElementById('main');
 }
 
-function stickyBlock(el: HTMLElement) {
-  return el.classList.contains('bar') || el.classList.contains('tools') || el.classList.contains('buy') || el.classList.contains('gallery') || el.classList.contains('stage');
+function stripIds(root: Element) {
+  root.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+  if (root instanceof HTMLElement) root.removeAttribute('id');
 }
 
-function motionMode(el: HTMLElement): MotionMode {
-  if (stickyBlock(el)) return 'fade';
-  if (el.matches('.hero h1')) return 'fade';
-  return 'lift';
+function snapshotBackground(): string {
+  const main = mainEl();
+  if (main) {
+    const bg = getComputedStyle(main).backgroundColor;
+    if (bg && bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') return bg;
+  }
+  const bodyBg = getComputedStyle(document.body).backgroundColor;
+  return bodyBg && bodyBg !== 'rgba(0, 0, 0, 0)' ? bodyBg : '#f7f1e4';
 }
 
-/** Lift motion applies to editorial headings, not full-bleed bands under the sticky header. */
-function motionHead(shell: HTMLElement): HTMLElement {
-  if (shell.classList.contains('list-top')) {
-    return shell.querySelector<HTMLElement>('.list-title') ?? shell;
-  }
-  if (shell.classList.contains('hero')) {
-    return shell.querySelector<HTMLElement>('h1') ?? shell;
-  }
-  if (shell.classList.contains('md-hero')) {
-    return shell.querySelector<HTMLElement>('.md-hero-copy') ?? shell;
-  }
-  if (shell.classList.contains('stage')) {
-    const gallery = shell.querySelector<HTMLElement>('.gallery');
-    if (gallery) return gallery;
-  }
-  if (shell.classList.contains('buy')) {
-    return shell;
-  }
-  if (shell.classList.contains('facts')) {
-    const h2 = shell.querySelector<HTMLElement>('h2');
-    if (h2?.parentElement instanceof HTMLElement) return h2.parentElement;
-  }
-  return shell;
+function visibleFooter(): HTMLElement | null {
+  const foot = document.querySelector('footer.foot');
+  if (!(foot instanceof HTMLElement)) return null;
+  if (foot.getBoundingClientRect().top >= window.innerHeight) return null;
+  return foot;
 }
 
-function pageShells(main: HTMLElement): HTMLElement[] {
-  const pdp = main.querySelector<HTMLElement>('.pdp');
-  if (pdp) {
-    const stage = pdp.querySelector<HTMLElement>('.stage');
-    const buy = pdp.querySelector<HTMLElement>('.buy');
-    const facts = main.querySelector<HTMLElement>('.facts');
-    if (stage && buy) {
-      const out = [stage, buy];
-      if (facts) out.push(facts);
-      return out;
-    }
-  }
-
-  const hero = main.querySelector<HTMLElement>('.hero, .md-hero');
-  if (hero) {
-    const tail = hero.nextElementSibling;
-    return tail instanceof HTMLElement ? [hero, tail] : [hero];
-  }
-
-  const listTop = main.querySelector<HTMLElement>('.list-top');
-  if (listTop) {
-    const listMain = main.querySelector<HTMLElement>('.list-main');
-    if (listMain) return [listTop, listMain];
-    const bar = main.querySelector<HTMLElement>('.bar');
-    if (bar) return [listTop, bar];
-    const list = main.querySelector<HTMLElement>('.list');
-    if (list) return [listTop, list];
-  }
-
-  const kids = [...main.children].filter((n): n is HTMLElement => n instanceof HTMLElement);
-  const first = kids[0] ?? main;
-  const second = kids[1] ?? null;
-  return second ? [first, second] : [first];
+function hasInitialSkeleton(main: HTMLElement): boolean {
+  return Boolean(main.querySelector(':is(.skel-photo,.skel-facets,.skel-heading,.skel-count,.md-skel)'));
 }
 
-function motionBlocks(main: HTMLElement): HTMLElement[] {
-  return pageShells(main).map((shell) => motionHead(shell));
+function freezeScroll(): number {
+  const y = window.scrollY;
+  document.body.style.position = 'fixed';
+  document.body.style.top = `${-y}px`;
+  document.body.style.left = '0';
+  document.body.style.right = '0';
+  document.body.style.width = '100%';
+  return y;
 }
 
-function clearBlock(el: HTMLElement) {
-  el.getAnimations().forEach((a) => a.cancel());
-  el.style.removeProperty('opacity');
-  el.style.removeProperty('transform');
-  el.style.removeProperty('will-change');
+function thawScroll(y: number) {
+  document.body.style.removeProperty('position');
+  document.body.style.removeProperty('top');
+  document.body.style.removeProperty('left');
+  document.body.style.removeProperty('right');
+  document.body.style.removeProperty('width');
+  window.scrollTo(0, y);
 }
 
-function clearMainShell(main: HTMLElement) {
+function clearMainMotion(main: HTMLElement) {
+  main.getAnimations().forEach((a) => a.cancel());
   main.classList.remove('is-transitioning', 'is-entering');
-  for (const el of main.querySelectorAll<HTMLElement>('[data-pt-block]')) {
-    el.removeAttribute('data-pt-block');
-    clearBlock(el);
+  main.style.removeProperty('transform');
+  main.style.removeProperty('opacity');
+  main.style.removeProperty('will-change');
+  main.style.removeProperty('visibility');
+}
+
+function eagerImages(root: ParentNode) {
+  root.querySelectorAll('img').forEach((node) => {
+    if (node instanceof HTMLImageElement) {
+      node.loading = 'eager';
+      node.decoding = 'sync';
+    }
+  });
+}
+
+function buildSnapshot(): HTMLElement {
+  const main = mainEl();
+  if (!main) throw new Error('missing main');
+
+  const mainTop = main.getBoundingClientRect().top;
+  const header = document.querySelector('header.top');
+  const headerHeight = header instanceof HTMLElement ? header.getBoundingClientRect().height : 0;
+  const offsetY = mainTop - headerHeight;
+
+  const layer = document.createElement('div');
+  layer.className = 'page-snapshot';
+
+  const inner = document.createElement('div');
+  inner.className = 'page-snapshot-inner';
+  inner.style.transform = `translate3d(0,${offsetY}px,0)`;
+
+  const cloneMain = main.cloneNode(true) as HTMLElement;
+  stripIds(cloneMain);
+  cloneMain.style.removeProperty('visibility');
+  cloneMain.style.removeProperty('transform');
+  cloneMain.style.removeProperty('opacity');
+  eagerImages(cloneMain);
+  inner.appendChild(cloneMain);
+
+  const foot = visibleFooter();
+  if (foot) {
+    const cloneFoot = foot.cloneNode(true) as HTMLElement;
+    stripIds(cloneFoot);
+    eagerImages(cloneFoot);
+    inner.appendChild(cloneFoot);
+  }
+
+  const veil = document.createElement('div');
+  veil.className = 'page-snapshot-veil';
+
+  layer.style.background = snapshotBackground();
+  layer.append(inner, veil);
+  layer.setAttribute('aria-hidden', 'true');
+  layer.setAttribute('inert', '');
+  return layer;
+}
+
+function buildHairlineWrap(): { wrap: HTMLElement; line: HTMLElement } {
+  const wrap = document.createElement('div');
+  wrap.className = 'page-snapshot-hairline-wrap';
+  wrap.setAttribute('aria-hidden', 'true');
+  const line = document.createElement('div');
+  line.className = 'page-snapshot-hairline';
+  wrap.appendChild(line);
+  return { wrap, line };
+}
+
+function raf2(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+}
+
+async function waitForSkeletons(main: HTMLElement) {
+  const end = performance.now() + SKELETON_WAIT_MS;
+  while (performance.now() < end && hasInitialSkeleton(main)) {
+    await new Promise((r) => setTimeout(r, 20));
   }
 }
 
-function leaveKeyframes(mode: MotionMode): Keyframe[] {
-  const y = -LEAVE_LIFT_PX;
-  const o = LEAVE_MIN_OPACITY;
-  if (mode === 'fade') {
-    return [{ opacity: 1 }, { opacity: o }];
+function warmListing(href: string) {
+  try {
+    const path = new URL(href, window.location.href).pathname;
+    if (!jerseysListingWarmPath(path)) return;
+    void listingContext();
+    void queryListing({ page: 1, limit: 20 }).catch(() => undefined);
+  } catch {
+    /* ignore */
   }
-  return [
-    { transform: 'translate3d(0,0,0)', opacity: 1 },
-    { transform: `translate3d(0,${y}px,0)`, opacity: o },
-  ];
-}
-
-function enterKeyframes(mode: MotionMode, fromLeave: boolean): Keyframe[] {
-  if (mode === 'fade') {
-    return [{ opacity: fromLeave ? 0.55 : 0.62 }, { opacity: 1 }];
-  }
-  const y = fromLeave ? 26 : 22;
-  return [
-    { transform: `translate3d(0,${y}px,0)`, opacity: fromLeave ? 0.45 : 0.55 },
-    { transform: 'translate3d(0,0,0)', opacity: 1 },
-  ];
-}
-
-function restKeyframe(mode: MotionMode): Keyframe {
-  return mode === 'fade' ? { opacity: 1 } : { transform: 'translate3d(0,0,0)', opacity: 1 };
-}
-
-function restoreKeyframes(el: HTMLElement, mode: MotionMode): Keyframe[] {
-  const cs = getComputedStyle(el);
-  const end = restKeyframe(mode);
-  if (mode === 'fade') {
-    return [{ opacity: cs.opacity }, end];
-  }
-  const transform = cs.transform === 'none' ? 'translate3d(0,0,0)' : cs.transform;
-  return [{ opacity: cs.opacity, transform }, end];
 }
 
 export function PageTransition() {
@@ -156,165 +164,242 @@ export function PageTransition() {
   const pathname = usePathname() || '/';
   const search = useSearchParams();
   const page = pageKey(pathname, search?.toString() ?? '');
-  const guardRef = useRef<HTMLDivElement>(null);
+  const mountRef = useRef<HTMLDivElement>(null);
   const shown = useRef(page);
   const control = useRef<{ enter: () => void } | null>(null);
 
   useEffect(() => {
-    const guard = guardRef.current;
-    if (!guard) return;
+    const mount = mountRef.current;
+    if (!mount) return;
 
+    const prefetched = new Set<string>();
     let running: Animation[] = [];
     let leaving = false;
     let pending = '';
-    let pushTimer: ReturnType<typeof setTimeout> | undefined;
-    let restoreTimer: ReturnType<typeof setTimeout> | undefined;
-    let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
-    let enterFinishTimer: ReturnType<typeof setTimeout> | undefined;
     let pushed = false;
+    let snapshot: HTMLElement | null = null;
+    let hairlineWrap: HTMLElement | null = null;
+    let frozenY = 0;
+    let giveUpTimer: ReturnType<typeof setTimeout> | undefined;
+    let finishTimer: ReturnType<typeof setTimeout> | undefined;
     let turn = 0;
-    let activeBlocks: HTMLElement[] = [];
 
-    const stop = () => {
-      turn++;
-      clearTimeout(pushTimer);
-      clearTimeout(restoreTimer);
-      clearTimeout(giveUpTimer);
-      clearTimeout(enterFinishTimer);
+    const stopAnims = () => {
       for (const a of running) a.cancel();
       running = [];
     };
-    const play = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
-      const a = el.animate(frames, options);
-      running.push(a);
-      return a;
+
+    const dropSnapshot = () => {
+      hairlineWrap?.remove();
+      hairlineWrap = null;
+      snapshot?.remove();
+      snapshot = null;
     };
-    const markBlocks = (main: HTMLElement) => {
-      activeBlocks = motionBlocks(main);
-      for (const el of activeBlocks) el.setAttribute('data-pt-block', '');
-      return activeBlocks;
-    };
-    const resetMain = () => {
-      const main = mainEl();
-      if (main) clearMainShell(main);
-      activeBlocks = [];
-      document.body.classList.remove('page-leaving');
-      guard.classList.remove('is-guard');
-    };
+
     const rest = () => {
-      stop();
+      turn++;
+      clearTimeout(giveUpTimer);
+      clearTimeout(finishTimer);
+      stopAnims();
+      const main = mainEl();
+      if (main) clearMainMotion(main);
+      dropSnapshot();
+      thawScroll(0);
       leaving = false;
-      resetMain();
+      pushed = false;
+      pending = '';
+      document.body.classList.remove('page-leaving');
+      mount.classList.remove('is-active');
     };
-    const softenLeave = (blocks: HTMLElement[]) => {
-      const mine = turn;
-      for (const el of blocks) {
-        const mode = motionMode(el);
-        play(el, leaveKeyframes(mode), { duration: LEAVE_MS, easing: LEAVE_EASE, fill: 'forwards' });
-      }
-      restoreTimer = setTimeout(() => {
-        if (mine !== turn || !leaving) return;
-        for (const el of blocks) {
-          const mode = motionMode(el);
-          const frames = restoreKeyframes(el, mode);
-          el.getAnimations().forEach((a) => a.cancel());
-          play(el, frames, { duration: RESTORE_MS, easing: ENTER_EASE, fill: 'forwards' });
-        }
-      }, LEAVE_MS);
+
+    const prefetch = (href: string) => {
+      const target = transitionTarget(href, window.location.href);
+      if (!target || prefetched.has(target)) return;
+      prefetched.add(target);
+      router.prefetch(target);
+      warmListing(target);
+    };
+
+    const play = (el: Element, frames: Keyframe[], options: KeyframeAnimationOptions) => {
+      const anim = el.animate(frames, options);
+      running.push(anim);
+      return anim;
+    };
+
+    const finishTransition = (mine: number) => {
+      if (mine !== turn) return;
+      const main = mainEl();
+      if (main) clearMainMotion(main);
+      dropSnapshot();
+      leaving = false;
+      pushed = false;
+      document.body.classList.remove('page-leaving');
+      mount.classList.remove('is-active');
     };
 
     const enter = () => {
-      const fromLeave = leaving;
-      stop();
-      leaving = false;
-      document.body.classList.remove('page-leaving');
-      if (calm()) return rest();
+      const mine = ++turn;
+      clearTimeout(giveUpTimer);
+      let settled = false;
 
-      const mine = turn;
-      guard.classList.remove('is-guard');
-      const main = mainEl();
-      if (!main) {
+      if (calm()) {
         rest();
         return;
       }
 
-      clearMainShell(main);
-      main.classList.add('is-transitioning', 'is-entering');
-      const blocks = markBlocks(main);
-      let finished = 0;
-      const need = blocks.length;
-
-      const finishOne = () => {
-        finished++;
-        if (finished >= need && mine === turn) rest();
+      const settle = () => {
+        if (settled || mine !== turn) return;
+        settled = true;
+        finishTransition(mine);
       };
 
-      blocks.forEach((el, i) => {
-        const mode = motionMode(el);
-        const delayMs = i === 0 ? 0 : ENTER_TAIL_DELAY * i;
-        const duration = i === 0 ? ENTER_HEAD_MS : ENTER_TAIL_MS;
-        el.style.willChange = mode === 'fade' ? 'opacity' : 'opacity, transform';
-        const anim = play(el, enterKeyframes(mode, fromLeave), {
-          duration,
-          delay: delayMs,
-          easing: ENTER_EASE,
-          fill: delayMs > 0 ? 'both' : 'forwards',
-        });
-        anim.finished.then(finishOne, finishOne);
-      });
-      const enterBudget =
-        ENTER_HEAD_MS + (blocks.length > 1 ? ENTER_TAIL_DELAY * (blocks.length - 1) : 0) + ENTER_TAIL_MS + 60;
-      enterFinishTimer = setTimeout(finishOne, enterBudget);
+      void (async () => {
+        await raf2();
+        const main = mainEl();
+        if (!main || mine !== turn) return;
+
+        await waitForSkeletons(main);
+
+        if (mine !== turn) return;
+
+        const hadSnapshot = Boolean(snapshot);
+        const snap = snapshot;
+        const inner = snap?.querySelector<HTMLElement>('.page-snapshot-inner');
+        const veil = snap?.querySelector<HTMLElement>('.page-snapshot-veil');
+        const hairWrap = hairlineWrap;
+        const hairline = hairWrap?.querySelector<HTMLElement>('.page-snapshot-hairline');
+
+        thawScroll(0);
+
+        stopAnims();
+        main.classList.add('is-transitioning', 'is-entering');
+        main.style.willChange = 'transform, opacity';
+        main.style.transform = `translate3d(0,${INCOMING_Y}px,0) scale(${INCOMING_SCALE})`;
+        main.style.opacity = '0.88';
+
+        const incoming = play(
+          main,
+          [
+            {
+              transform: `translate3d(0,${INCOMING_Y}px,0) scale(${INCOMING_SCALE})`,
+              opacity: 0.88,
+            },
+            { transform: 'translate3d(0,0,0) scale(1)', opacity: 1 },
+          ],
+          { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
+        );
+
+        const waits: Promise<unknown>[] = [incoming.finished];
+
+        if (main && leaving) main.style.visibility = 'visible';
+
+        if (hadSnapshot && snap && inner && veil && hairWrap && hairline) {
+          const scrollShift = frozenY ? `translate3d(0,${-frozenY}px,0)` : 'translate3d(0,0,0)';
+          snap.style.clipPath = 'inset(0 0 0% 0)';
+
+          const outgoing = play(
+            snap,
+            [{ clipPath: 'inset(0 0 0% 0)' }, { clipPath: 'inset(0 0 100% 0)' }],
+            { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
+          );
+          const drift = play(
+            inner,
+            [{ transform: scrollShift }, { transform: `translate3d(0,${-frozenY + OUTGOING_Y}px,0)` }],
+            { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
+          );
+          const veilAnim = play(veil, [{ opacity: 0 }, { opacity: 0.28 }], {
+            duration: DURATION_MS,
+            easing: EASE,
+            fill: 'forwards',
+          });
+          const hairRide = play(
+            hairWrap,
+            [{ transform: 'translate3d(0,0%,0)' }, { transform: 'translate3d(0,-100%,0)' }],
+            { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
+          );
+          const hair = play(
+            hairline,
+            [
+              { opacity: 0, offset: 0 },
+              { opacity: 1, offset: 0.04 },
+              { opacity: 1, offset: 0.94 },
+              { opacity: 0, offset: 1 },
+            ],
+            { duration: DURATION_MS, easing: EASE, fill: 'forwards' },
+          );
+          waits.push(outgoing.finished, drift.finished, veilAnim.finished, hairRide.finished, hair.finished);
+        }
+
+        finishTimer = setTimeout(settle, DURATION_MS + 80);
+
+        Promise.allSettled(waits).then(settle);
+      })();
     };
 
     const leave = (href: string) => {
       if (calm()) return false;
       const target = transitionTarget(href, window.location.href);
       if (!target) return false;
-      router.prefetch(target);
+
+      prefetch(target);
       pending = target;
+
       if (leaving) {
         if (pushed) router.push(target);
         return true;
       }
 
-      stop();
+      stopAnims();
+      dropSnapshot();
       leaving = true;
       pushed = false;
       document.body.classList.add('page-leaving');
-      guard.classList.add('is-guard');
+      mount.classList.add('is-active');
 
       const main = mainEl();
-      if (main) {
-        main.classList.add('is-transitioning');
-        softenLeave(markBlocks(main));
+      if (main) main.classList.add('is-transitioning');
+
+      let capturedY = 0;
+      try {
+        snapshot = buildSnapshot();
+        capturedY = freezeScroll();
+        frozenY = capturedY;
+        if (main) main.style.visibility = 'hidden';
+        const { wrap } = buildHairlineWrap();
+        hairlineWrap = wrap;
+        mount.appendChild(snapshot);
+        mount.appendChild(hairlineWrap);
+      } catch {
+        leaving = false;
+        if (capturedY) thawScroll(capturedY);
+        else document.body.style.removeProperty('position');
+        dropSnapshot();
+        return false;
       }
 
+      router.push(target);
+      pushed = true;
+
       const mine = turn;
-      const go = () => {
-        if (mine !== turn || pushed) return;
-        pushed = true;
-        router.push(pending);
-        giveUpTimer = setTimeout(() => {
-          if (mine === turn && leaving) enter();
-        }, GIVE_UP_MS);
-      };
-      pushTimer = setTimeout(go, PUSH_MS);
+      giveUpTimer = setTimeout(() => {
+        if (mine === turn && leaving) enter();
+      }, GIVE_UP_MS);
+
       return true;
     };
 
     const warm = (e: Event) => {
       const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
       if (!(link instanceof HTMLAnchorElement)) return;
-      const target = transitionTarget(link.href, window.location.href);
-      if (target) router.prefetch(target);
+      prefetch(link.href);
     };
 
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
       if (!(link instanceof HTMLAnchorElement)) return;
-      if ((link.target && link.target !== '_self') || link.hasAttribute('download') || link.dataset.transition === 'skip') return;
+      if ((link.target && link.target !== '_self') || link.hasAttribute('download') || link.dataset.transition === 'skip')
+        return;
       if (!transitionTarget(link.href, window.location.href)) return;
       const dialog = link.closest(CLOSING_DIALOGS);
       if (dialog instanceof HTMLDialogElement && dialog.open) dialog.close();
@@ -328,12 +413,16 @@ export function PageTransition() {
     control.current = { enter };
     const unregister = registerPageTransition(leave);
     window.addEventListener('pointerover', warm, true);
+    window.addEventListener('pointerdown', warm, true);
+    window.addEventListener('focusin', warm, true);
     window.addEventListener('click', onClick, true);
     window.addEventListener('pageshow', onPageShow);
     return () => {
       control.current = null;
       unregister();
       window.removeEventListener('pointerover', warm, true);
+      window.removeEventListener('pointerdown', warm, true);
+      window.removeEventListener('focusin', warm, true);
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('pageshow', onPageShow);
       rest();
@@ -347,8 +436,6 @@ export function PageTransition() {
   }, [page]);
 
   return (
-    <div className="page-transition" aria-hidden="true">
-      <div className="page-guard" ref={guardRef} />
-    </div>
+    <div className="page-transition" ref={mountRef} aria-hidden="true" />
   );
 }

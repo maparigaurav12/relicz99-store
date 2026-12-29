@@ -40,3 +40,8 @@ export function registerPageTransition(fn: Navigator) {
 export function transitionTo(href: string, push: (href: string) => void) {
   if (!navigator?.(href)) push(href);
 }
+
+/** Whether hovering a link should warm the jerseys listing catalog cache. */
+export function jerseysListingWarmPath(pathname: string): boolean {
+  return trim(pathname) === '/jerseys';
+}
