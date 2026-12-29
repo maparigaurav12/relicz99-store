@@ -1,8 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { registerPageTransition, transitionTarget, transitionTo } from '@/lib/page-transition';
+import { pageKey, registerPageTransition, transitionTarget, transitionTo } from '@/lib/page-transition';
 
 const here = 'https://relicz99.com/jerseys/';
+
+test('pageKey keeps collection slugs as separate pages', () => {
+  assert.equal(pageKey('/collections', ''), '/collections');
+  assert.equal(pageKey('/collections/', 'slug=retro'), '/collections?slug=retro');
+  assert.equal(pageKey('/collections', new URLSearchParams('slug=retro')), '/collections?slug=retro');
+  assert.equal(pageKey('/jerseys/', 'sport=cricket'), '/jerseys');
+  assert.equal(pageKey('/', ''), '/');
+});
 
 test('page transitions apply only when moving to another storefront page', () => {
   assert.equal(transitionTarget('/football/', here), '/football/');

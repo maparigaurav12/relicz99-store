@@ -5,42 +5,43 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 
 const EASE = 'cubic-bezier(.2,.7,.2,1)';
-const LEAVE = 'cubic-bezier(.4,0,.2,1)';
-const REVEAL = 'cubic-bezier(.3,.1,.2,1)';
-const SWEEP = 'cubic-bezier(.65,0,.35,1)';
-const LEAVE_MS = 240;
-const ENTER_MS = 560;
-const SETTLE_MS = 680;
+const LEAVE_EASE = 'cubic-bezier(.4,0,.2,1)';
+const REVEAL_EASE = 'cubic-bezier(.3,.1,.2,1)';
+const ARCH_EASE = 'cubic-bezier(.65,0,.35,1)';
+const LEAVE_MS = 200;
+const PUSH_MS = 140;
+const ENTER_MS = 460;
+const SETTLE_MS = 540;
 const GIVE_UP_MS = 8000;
 const CLOSING_DIALOGS = '#cart,#wishlist,#quick,#guest-details,#write-review';
 
 const calm = () => document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The ground colour at the top of the page, used to hide the seam while the page settles. */
-function topGround(main: HTMLElement) {
-  let el: Element | null = Array.from(main.children).find((c) => c instanceof HTMLElement && c.offsetHeight > 0) ?? null;
-  while (el) {
-    const bg = getComputedStyle(el).backgroundColor;
-    if (bg !== 'transparent' && !/,\s*0\)$/.test(bg)) return bg;
-    el = el.firstElementChild;
-  }
-  return '';
+function mainEl() {
+  return document.getElementById('main');
 }
+
+/** Ink cap under the sticky header so shifting never exposes the body ground. */
+const HEADER_CAP = '0 -14px 0 0 var(--ink)';
 
 export function PageTransition() {
   const router = useRouter();
   const pathname = usePathname() || '/';
   const search = useSearchParams();
   const page = pageKey(pathname, search?.toString() ?? '');
-  const veilRef = useRef<HTMLDivElement>(null);
-  const ruleRef = useRef<HTMLDivElement>(null);
+  const scrimRef = useRef<HTMLDivElement>(null);
+  const curtainRef = useRef<HTMLDivElement>(null);
+  const plateRef = useRef<HTMLDivElement>(null);
+  const edgeRef = useRef<HTMLDivElement>(null);
   const shown = useRef(page);
   const control = useRef<{ enter: () => void } | null>(null);
 
   useEffect(() => {
-    const veil = veilRef.current;
-    const rule = ruleRef.current;
-    if (!veil || !rule) return;
+    const scrim = scrimRef.current;
+    const curtain = curtainRef.current;
+    const plate = plateRef.current;
+    const edge = edgeRef.current;
+    if (!scrim || !curtain || !plate || !edge) return;
 
     let running: Animation[] = [];
     let leaving = false;
@@ -60,47 +61,76 @@ export function PageTransition() {
       running.push(a);
       return a;
     };
+    const resetMain = () => {
+      const main = mainEl();
+      if (!main) return;
+      main.classList.remove('is-shifting');
+    };
     const rest = () => {
       stop();
       leaving = false;
-      veil.className = 'page-veil';
+      scrim.className = 'page-shift';
+      curtain.className = 'page-curtain';
+      plate.className = 'page-plate';
+      edge.className = 'page-edge';
+      resetMain();
     };
 
     const enter = () => {
-      const from = leaving ? 1 : 0.8;
-      const hadRule = leaving;
+      const fromLeave = leaving;
+      const hadTransit = leaving || scrim.classList.contains('is-active');
       stop();
       leaving = false;
       if (calm()) return rest();
       const mine = turn;
-      veil.className = 'page-veil is-on';
-      play(veil, [{ opacity: from }, { opacity: 0 }], { duration: ENTER_MS, easing: REVEAL });
-      play(
-        rule,
-        [
-          { transform: 'scaleX(1)', transformOrigin: 'right', opacity: hadRule ? 1 : 0.9 },
-          { transform: 'scaleX(0)', transformOrigin: 'right', opacity: 0.6 },
-        ],
-        { duration: SETTLE_MS, easing: SWEEP },
-      );
-      const main = document.getElementById('main');
+      scrim.className = 'page-shift is-active';
+      plate.className = 'page-plate is-active';
+      edge.className = 'page-edge is-active';
+
+      const scrimFrom = fromLeave ? Number(getComputedStyle(scrim).opacity) : 0;
+      play(scrim, [{ opacity: scrimFrom }, { opacity: 0 }], { duration: ENTER_MS, easing: REVEAL_EASE });
+      play(plate, [{ opacity: fromLeave ? 0.92 : 0, transform: 'translateY(0)' }, { opacity: 0, transform: 'translateY(-4px)' }], {
+        duration: SETTLE_MS * 0.55,
+        easing: REVEAL_EASE,
+      });
+      play(edge, [{ transform: 'scaleY(1)', transformOrigin: 'top' }, { transform: 'scaleY(0)', transformOrigin: 'bottom' }], {
+        duration: SETTLE_MS,
+        easing: ARCH_EASE,
+      });
+
+      if (hadTransit) {
+        curtain.className = 'page-curtain is-active';
+        play(
+          curtain,
+          [
+            { clipPath: 'inset(0 0 0 0)', opacity: 1 },
+            { clipPath: 'inset(100% 0 0 0)', opacity: 1 },
+          ],
+          { duration: SETTLE_MS * 0.82, easing: ARCH_EASE },
+        );
+      }
+
+      const main = mainEl();
       if (main) {
-        const ground = topGround(main);
-        const seam = ground ? { boxShadow: `0 -16px 0 0 ${ground}` } : {};
+        main.classList.add('is-shifting');
+        const seam = { boxShadow: HEADER_CAP };
+        const scale = fromLeave ? 0.993 : 0.996;
+        const o = fromLeave ? 0.94 : 0.97;
         play(
           main,
           [
-            { transform: 'translateY(14px)', ...seam },
-            { transform: 'translateY(0)', ...seam },
+            { transform: `translate3d(0,0,0) scale(${scale})`, opacity: o, ...seam },
+            { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, ...seam },
           ],
           { duration: SETTLE_MS, easing: EASE },
         );
       }
+
       const done = () => {
         if (mine === turn) rest();
       };
       running[running.length - 1].finished.then(done, () => {});
-      timer = setTimeout(done, SETTLE_MS + 400);
+      timer = setTimeout(done, SETTLE_MS + 320);
     };
 
     const leave = (href: string) => {
@@ -113,21 +143,42 @@ export function PageTransition() {
         if (pushed) router.push(target);
         return true;
       }
-      const start = veil.classList.contains('is-on') ? Number(getComputedStyle(veil).opacity) : 0;
+
+      const scrimStart = scrim.classList.contains('is-active') ? Number(getComputedStyle(scrim).opacity) : 0;
       stop();
       leaving = true;
       pushed = false;
-      veil.className = 'page-veil is-on is-leaving';
-      play(rule, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], {
-        duration: LEAVE_MS,
-        easing: SWEEP,
+
+      scrim.className = 'page-shift is-active is-guard';
+      plate.className = 'page-plate is-active';
+      edge.className = 'page-edge is-active';
+      curtain.className = 'page-curtain';
+
+      const main = mainEl();
+      if (main) {
+        main.classList.add('is-shifting');
+        play(
+          main,
+          [
+            { transform: 'translate3d(0,0,0) scale(1)', opacity: 1, boxShadow: HEADER_CAP },
+            { transform: 'translate3d(0,0,0) scale(0.992)', opacity: 0.88, boxShadow: HEADER_CAP },
+          ],
+          { duration: LEAVE_MS, easing: LEAVE_EASE, fill: 'forwards' },
+        );
+      }
+
+      play(scrim, [{ opacity: scrimStart }, { opacity: 0.2 }], { duration: LEAVE_MS, easing: LEAVE_EASE, fill: 'forwards' });
+      play(plate, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 0.94, transform: 'translateY(0)' }], {
+        duration: LEAVE_MS + 60,
+        easing: LEAVE_EASE,
         fill: 'forwards',
       });
-      const cover = play(veil, [{ opacity: start }, { opacity: 1 }], {
-        duration: LEAVE_MS,
-        easing: LEAVE,
+      play(edge, [{ transform: 'scaleY(0)', transformOrigin: 'top' }, { transform: 'scaleY(1)', transformOrigin: 'top' }], {
+        duration: LEAVE_MS + 220,
+        easing: ARCH_EASE,
         fill: 'forwards',
       });
+
       const mine = turn;
       const go = () => {
         if (mine !== turn || pushed) return;
@@ -137,10 +188,10 @@ export function PageTransition() {
         clearTimeout(timer);
         timer = setTimeout(enter, GIVE_UP_MS);
       };
-      cover.finished.then(go, () => {});
-      timer = setTimeout(go, LEAVE_MS + 80);
+      timer = setTimeout(go, PUSH_MS);
       return true;
     };
+
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
@@ -176,9 +227,15 @@ export function PageTransition() {
   }, [page]);
 
   return (
-    <>
-      <div className="page-veil" ref={veilRef} aria-hidden="true" />
-      <div className="page-rule" ref={ruleRef} aria-hidden="true" />
-    </>
+    <div className="page-transition" aria-hidden="true">
+      <div className="page-shift" ref={scrimRef} />
+      <div className="page-curtain" ref={curtainRef} />
+      <div className="page-edge" ref={edgeRef} />
+      <p className="page-plate" ref={plateRef}>
+        <span className="page-plate-mark">
+          RELICZ<span>99</span>
+        </span>
+      </p>
+    </div>
   );
 }

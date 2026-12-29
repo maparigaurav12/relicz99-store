@@ -94,11 +94,17 @@ p,dd{text-wrap:pretty}
 .top .badge{position:absolute;right:0;top:4px;min-width:17px;height:17px}
 .menu-help .badge{margin-left:var(--s3)}
 
-/* Page transitions: the page dissolves through ink while a gold rule traces beneath the header */
-.page-veil{position:fixed;inset:var(--bar) 0 0;z-index:19;background:var(--ink);opacity:0;visibility:hidden;pointer-events:none}
-.page-veil.is-on{visibility:visible}
-.page-veil.is-leaving{pointer-events:auto}
-.page-rule{position:fixed;left:0;right:0;top:var(--bar);z-index:21;height:2px;background:var(--gold);transform:scaleX(0);transform-origin:left;pointer-events:none}
+/* Page transitions: outgoing page stays visible; obsidian shutter on reveal */
+.page-transition{pointer-events:none}
+.page-shift{position:fixed;inset:var(--bar) 0 0;z-index:18;background:var(--ink);opacity:0;visibility:hidden;pointer-events:none}
+.page-shift.is-active{visibility:visible}
+.page-shift.is-guard{pointer-events:auto}
+.page-curtain{position:fixed;inset:var(--bar) 0 0;z-index:17;background:linear-gradient(180deg,var(--ink) calc(100% - 2px),var(--gold) calc(100% - 2px),var(--gold) 100%);opacity:0;clip-path:inset(100% 0 0 0);pointer-events:none}
+.page-curtain.is-active{opacity:1}
+.page-edge{position:fixed;top:var(--bar);bottom:0;left:0;z-index:21;width:1px;background:linear-gradient(180deg,var(--gold) 0%,var(--gold) 18%,transparent 72%);transform:scaleY(0);transform-origin:top;pointer-events:none;opacity:.85}
+.page-plate{position:fixed;top:calc(var(--bar) + var(--s3));right:var(--edge);left:auto;z-index:22;margin:0;padding:7px 11px;opacity:0;pointer-events:none;background:var(--ink);color:var(--ivory);font-size:var(--t-xs);font-weight:850;font-stretch:72%;letter-spacing:.28em;line-height:1;text-transform:uppercase;border:1px solid rgb(195 155 69 / .5);box-shadow:0 10px 28px rgb(16 15 13 / .35);transform:translateY(-6px)}
+.page-plate-mark span{color:var(--gold)}
+#main.is-shifting{will-change:transform,opacity;transform-origin:top center}
 
 /* Hero: the headline stands behind the line-up */
 .hero{position:relative;overflow:hidden;background:var(--ink);color:var(--ivory);padding:var(--s4) var(--edge) var(--s6)}
